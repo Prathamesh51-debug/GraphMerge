@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151b2b">
+  <title>Graph Merge</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><strong>Graph Merge</strong><span class="identity-divider"></span><span class="workspace">Report workflow</span></div>
+    <span class="engine" id="engine">Connecting to Relate</span>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="headline">
+      <div>
+        <p class="context">Merge review</p>
+        <h1 id="headline">Both changes pass.<br>What happens when they merge?</h1>
+        <p class="intro-copy">Follow a real Taskfile across two Git branches. Merge them, replay the retry, and verify a fix with Relate.</p>
+      </div>
+      <div class="policy">
+        <span class="policy-mark" aria-hidden="true">↳</span>
+        <div><span>Required check</span><strong>Validate inputs before publishing</strong></div>
+      </div>
+    </section>
+
+    <section class="review" aria-labelledby="review-title">
+      <div class="toolbar">
+        <div><h2 id="review-title">Workflow replay</h2><p id="toolbar-description">Preparing both branches…</p></div>
+        <div class="controls">
+          <button id="control" class="button secondary" hidden aria-pressed="false">Show rejected input</button>
+          <button id="replay" class="button secondary" disabled>Replay</button>
+          <button id="reset" class="button secondary" disabled>Reset</button>
+          <button id="primary" class="button primary" disabled>Merge changes <span aria-hidden="true">↗</span></button>
+        </div>
+      </div>
+      <p id="announcement" class="sr-only" role="status"></p>
+      <p id="error" class="error" role="alert" hidden></p>
+      <div class="board" id="board" aria-busy="true"></div>
+    </section>
+
+    <section class="evidence" aria-labelledby="evidence-title">
+      <div class="evidence-summary">
+        <p class="context">Run evidence</p>
+        <h2 id="evidence-title">Why the checks disagree</h2>
+        <p id="summary">The smoke test checks that a report exists with a numeric total. The Relate query checks that the route to Publish passes through Validate.</p>
+        <div class="artifacts" id="artifacts"></div>
+      </div>
+      <div class="evidence-details">
+        <div id="trace"></div>
+        <details>
+          <summary>Inspect the Relate query</summary>
+          <pre id="query">Loading query…</pre>
+        </details>
+      </div>
+    </section>
+  </main>
+  <footer>Local replay using Git, Go Task and Relate <span>Example report data is synthetic.</span></footer>
+</body>
+</html>

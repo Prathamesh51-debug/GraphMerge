@@ -1,0 +1,104 @@
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { createDemo } from "./demo.mjs";
+import { policyQuery } from "./graph.mjs";
+import { checkTools, executable } from "./workflow.mjs";
+
+const task = executable(process.argv[2] ?? process.env.TASK_BIN, "task");
+const relate = executable(process.argv[3] ?? process.env.RELATE_BIN, "relate");
+const versions = checkTools(task, relate);
+const port = Number(process.env.GRAPH_MERGE_PORT ?? 4173);
+if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Choose a port between 1024 and 65535.");
+const sessions = new Map();
+const maxSessions = 12;
+const maxAge = 30 * 60 * 1000;
+const staticFiles = new Map([
+  ["/", ["index.html", "text/html"]],
+  ["/app.mjs", ["app.mjs", "text/javascript"]],
+  ["/styles.css", ["styles.css", "text/css"]],
+]);
+
+function json(response, status, body) {
+  response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  response.end(JSON.stringify(body));
+}
+
+const server = createServer(async (request, response) => {
+  if (!["127.0.0.1", "localhost"].some((host) => request.headers.host === `${host}:${port}`)) {
+    return json(response, 403, { error: "Open the demo at the local address printed in the terminal." });
+  }
+  if (request.headers.origin && request.headers.origin !== `http://${request.headers.host}`) {
+    return json(response, 403, { error: "The demo only accepts requests from this page." });
+  }
+  const path = request.url;
+  const token = /(?:^|; )graph-merge=([a-f0-9-]{36})(?:$|;)/.exec(request.headers.cookie ?? "")?.[1];
+  const session = sessions.get(token);
+  try {
+    if (request.method === "GET" && staticFiles.has(path)) {
+      const [file, type] = staticFiles.get(path);
+      const contents = await readFile(new URL(`../web/${file}`, import.meta.url));
+      response.writeHead(200, { "Content-Type": `${type}; charset=utf-8` });
+      return response.end(contents);
+    }
+    if (request.method === "GET" && path === "/api/engine") {
+      return json(response, 200, { versions, policyQuery });
+    }
+    if (request.method === "POST" && path === "/api/session") {
+      if (session?.loading || session?.demo?.busy) {
+        return json(response, 409, { error: "Let the current run finish before resetting." });
+      }
+      for (const [id, candidate] of sessions) {
+        if (!candidate.loading && !candidate.demo.busy && Date.now() - candidate.updated > maxAge) {
+          sessions.delete(id);
+          await candidate.demo.dispose();
+        }
+      }
+      if (!session && sessions.size >= maxSessions) {
+        return json(response, 503, { error: "All demo sessions are in use." });
+      }
+      const id = session ? token : randomUUID();
+      const next = { loading: true, updated: Date.now() };
+      sessions.set(id, next);
+      try {
+        next.demo = await createDemo({ task, relate });
+        next.loading = false;
+      } catch (error) {
+        if (session) sessions.set(id, session);
+        else sessions.delete(id);
+        throw error;
+      }
+      if (session) await session.demo.dispose();
+      response.setHeader("Set-Cookie", `graph-merge=${id}; Path=/; HttpOnly; SameSite=Strict`);
+      return json(response, 200, next.demo.state());
+    }
+    if (!session || session.loading) return json(response, 404, { error: "Start a demo session first." });
+    session.updated = Date.now();
+    if (request.method === "GET" && /^\/api\/store\/(merged|repaired)$/.test(path)) {
+      const version = path.split("/").at(-1);
+      const file = session.demo.store(version);
+      if (!file) return json(response, 404, { error: "Run that version before exporting its store." });
+      const bytes = await readFile(file);
+      response.writeHead(200, {
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": `attachment; filename="graph-merge-${version}.rl"`,
+      });
+      return response.end(bytes);
+    }
+    if (request.method === "POST" && /^\/api\/(merge|invalid|repair)$/.test(path)) {
+      if (session.demo.busy) return json(response, 409, { error: "A run is already in progress." });
+      return json(response, 200, await session.demo.perform(path.split("/").at(-1)));
+    }
+    return json(response, 404, { error: "Unknown demo action." });
+  } catch (error) {
+    console.error(error);
+    return json(response, 500, { error: "The run could not finish. Check the terminal, then retry or reset the demo." });
+  }
+});
+
+server.listen(port, "127.0.0.1", () => console.log(`Graph Merge is running at http://127.0.0.1:${port}`));
+process.once("SIGINT", () => {
+  server.close(async () => {
+    await Promise.allSettled([...sessions.values()].map((session) => session.demo?.dispose()));
+  });
+});
