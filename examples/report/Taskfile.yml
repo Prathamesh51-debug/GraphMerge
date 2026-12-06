@@ -1,0 +1,12 @@
+{
+  "version": "3",
+  "includes": {
+    "route": { "taskfile": "./routes.yml", "flatten": true },
+    "process": { "taskfile": "./processing.yml", "flatten": true }
+  },
+  "tasks": {
+    "standard": { "cmds": ["node steps.mjs validate", "node steps.mjs prepare", "node steps.mjs publish"] },
+    "ci-normal": { "cmds": ["node steps.mjs reset", { "task": "normal" }, "node steps.mjs smoke"] },
+    "ci-retry": { "cmds": ["node steps.mjs reset", { "task": "retry" }, "node steps.mjs smoke"] }
+  }
+}

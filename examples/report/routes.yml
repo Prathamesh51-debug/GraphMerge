@@ -1,0 +1,7 @@
+{
+  "version": "3",
+  "tasks": {
+    "normal": { "cmds": [{ "task": "standard" }] },
+    "retry": { "cmds": [{ "task": "standard" }] }
+  }
+}
