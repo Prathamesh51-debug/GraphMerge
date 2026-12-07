@@ -80,17 +80,24 @@ branchForm.addEventListener("submit", async (event) => {
   });
 });
 
-const labels = { covered: "Validation precedes publish", violation: "Missing validation", "publish-unreachable": "No publish path", inconclusive: "Inconclusive" };
+const labels = { covered: "Validation precedes publish", violation: "Missing validation", "publish-unreachable": "No publish path",
+  "entry-unavailable": "No entry task", inconclusive: "Inconclusive" };
 function render(report, branches) {
   const merged = report.checks.merged;
   const title = report.mergeOnly ? "The merge introduces a path that skips validation"
     : merged.status === "violation" ? "The merged workflow can publish without validation"
     : merged.status === "covered" ? "Validation precedes publication"
     : merged.status === "inconclusive" ? "Templates or cached validation prevent a definite result"
+    : merged.status === "entry-unavailable" ? "The merged Taskfile has no matching entry task"
     : "Publication is unreachable from this entry task";
   const comparisons = element("div", undefined, "review-comparisons");
-  for (const [id, name] of Object.entries({ base: "Merge base", left: branches.left, right: branches.right, merged: "Merged" })) {
-    const check = report.checks[id];
+  const baseChecks = report.bases.map((base) => ({
+    title: report.bases.length === 1 ? "Merge base" : `Merge base ${base.revision.slice(0, 8)}`,
+    check: base,
+  }));
+  const branchChecks = Object.entries({ left: branches.left, right: branches.right, merged: "Merged" })
+    .map(([id, title]) => ({ title, check: report.checks[id] }));
+  for (const { title: name, check } of [...baseChecks, ...branchChecks]) {
     const item = element("div");
     item.append(element("strong", name), element("span", labels[check.status], `badge ${check.status === "violation" ? "warning" : check.status === "covered" ? "good" : "muted"}`));
     comparisons.append(item);
@@ -100,7 +107,8 @@ function render(report, branches) {
     const list = element("ol", undefined, "local-trace");
     for (const event of violation.trace) {
       const item = element("li");
-      const owner = { "change-a": branches.left, "change-b": branches.right, combined: "Merged change" }[event.origin];
+      const owner = { "change-a": branches.left, "change-b": branches.right, combined: "Merged change",
+        "base-ambiguous": "Present in some merge bases", "both-branches": "Both branches" }[event.origin];
       item.append(element("strong", event.kind === "entry" ? `Entry: ${event.step}` : event.step));
       if (event.source) item.append(element("code", event.source));
       if (owner) item.append(element("span", owner, "badge muted"));

@@ -93,6 +93,7 @@ export async function expandWorkflow(read, {
   entries = { normal: "ci-normal", retry: "ci-retry" },
   commandLabel = (item) => /^node steps\.mjs (reset|validate|prepare|publish|smoke)$/.exec(item)?.[1],
   staticReview = false,
+  allowMissingEntries = false,
 } = {}) {
   const root = await read("Taskfile.yml");
   const tasks = new Map();
@@ -212,7 +213,9 @@ export async function expandWorkflow(read, {
     return events;
   }
   return {
-    paths: Object.fromEntries(Object.entries(entries).map(([run, task]) => [run, expandEntry(task)])),
+    paths: Object.fromEntries(Object.entries(entries)
+      .filter(([, task]) => !allowMissingEntries || tasks.has(task))
+      .map(([run, task]) => [run, expandEntry(task)])),
     declarations,
   };
 }

@@ -34,14 +34,20 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
     ], cwd);
     const [leftId, rightId] = await Promise.all([left, right].map(async (ref) =>
       (await git(source, "rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`)).stdout.trim()));
-    const { stdout: actualBase } = await git(source, "merge-base", "--all", leftId, rightId);
-    const baseId = base
-      ? (await git(source, "rev-parse", "--verify", "--end-of-options", `${base}^{commit}`)).stdout.trim()
-      : actualBase.trim();
-    if (!/^[a-f0-9]{40,64}$/.test(baseId) || actualBase.trim() !== baseId) {
-      throw new Error("The branches must have a single Git merge base.");
+    let baseIds;
+    try {
+      const { stdout } = await git(source, "merge-base", "--all", leftId, rightId);
+      baseIds = stdout.trim().split(/\s+/);
+    } catch (error) {
+      if (error.code === 1) throw new Error("Git found no common merge base in the available history.");
+      throw error;
     }
-    const commits = [baseId, leftId, rightId];
+    if (base && base !== "auto") {
+      if (baseIds.length > 1) throw new Error("Git found multiple merge bases. Use auto to review all of them.");
+      const selected = (await git(source, "rev-parse", "--verify", "--end-of-options", `${base}^{commit}`)).stdout.trim();
+      if (selected !== baseIds[0]) throw new Error("The selected revision is not the single Git merge base.");
+    }
+    const commits = [...baseIds, leftId, rightId];
     await git(directory, "clone", "--bare", "--no-local", "--", source, clone);
     let tree;
     try {
@@ -50,22 +56,30 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
       if (error.code === 1) throw new Error("Git reports a merge conflict. Resolve it before reviewing the merged workflow.");
       throw error;
     }
-    const workflow = { directory, inspect: (revision) => expandWorkflow(async (file) => {
-      const { stdout } = await git(clone, "show", `${revision}:${file}`);
-      const document = parseDocument(stdout);
-      if (document.errors.length) throw new Error(`Invalid YAML in ${file}: ${document.errors[0].message}`);
-      return document.toJS({ maxAliasCount: 20 });
-    }, {
-      entries: { [entry]: entry },
-      commandLabel: (item) => item.trim() || undefined,
-      staticReview: true,
-    }) };
+    const workflow = {
+      directory,
+      async inspect(revision) {
+        const { stdout: manifest } = await git(clone, "ls-tree", "--name-only", revision, "--", "Taskfile.yml");
+        if (!manifest.trim()) return { paths: {}, declarations: [] };
+        return expandWorkflow(async (file) => {
+          const { stdout } = await git(clone, "show", `${revision}:${file}`);
+          const document = parseDocument(stdout);
+          if (document.errors.length) throw new Error(`Invalid YAML in ${file}: ${document.errors[0].message}`);
+          return document.toJS({ maxAliasCount: 20 });
+        }, {
+          entries: { [entry]: entry },
+          commandLabel: (item) => item.trim() || undefined,
+          staticReview: true,
+          allowMissingEntries: true,
+        });
+      },
+    };
     const references = [];
     for (const commit of commits) references.push(await workflow.inspect(commit));
-    const checks = {};
-    for (const [name, revision] of Object.entries({ base: baseId, left: leftId, right: rightId, merged: tree })) {
+    async function check(revision) {
       const result = await inspectRevision(workflow, relate, revision, references, { validate, publish });
       const events = result.paths[entry];
+      if (!events) return { status: "entry-unavailable", violations: [], checkpoints: [], calls: [], resolvedCommands: [] };
       const commands = events.filter(({ kind }) => kind === "command");
       const publication = commands.filter(({ step }) => step === publish);
       const uncertain = ({ target }) => {
@@ -83,7 +97,7 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
       };
       const definite = result.violations.some((violation) => !uncertain(violation));
       const unknown = result.violations.length || (!publication.length && commands.some(({ step }) => step.includes("{{")));
-      checks[name] = {
+      return {
         status: definite ? "violation" : unknown ? "inconclusive" : publication.length ? "covered" : "publish-unreachable",
         violations: result.violations,
         checkpoints: commands.filter(({ step }) => step === validate || step === publish),
@@ -91,10 +105,17 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
         resolvedCommands: commands.filter(({ step, rendered }) => step !== rendered),
       };
     }
+    const bases = [];
+    for (const revision of baseIds) bases.push({ revision, ...await check(revision) });
+    const statuses = new Set(bases.map(({ status }) => status));
+    const baseCheck = bases.length === 1 ? bases[0]
+      : { status: statuses.size === 1 ? bases[0].status : "mixed" };
+    const checks = { base: baseCheck, left: await check(leftId), right: await check(rightId), merged: await check(tree) };
     return {
-      entry, validate, publish,
+      entry, validate, publish, bases, mergedTree: tree,
       mergeOnly: checks.merged.status === "violation"
-        && [checks.base, checks.left, checks.right].every(({ status }) => status === "covered" || status === "publish-unreachable"),
+        && [...bases, checks.left, checks.right].every(({ status }) =>
+          ["covered", "publish-unreachable", "entry-unavailable"].includes(status)),
       checks,
     };
   } catch (error) {
@@ -113,7 +134,7 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const input = process.argv.slice(2);
   if (input.length !== 7) {
-    console.error('Usage: npm run review -- REPO BASE LEFT RIGHT ENTRY "VALIDATE COMMAND" "PUBLISH COMMAND"');
+    console.error('Usage: npm run review -- REPO AUTO_OR_BASE LEFT RIGHT ENTRY "VALIDATE COMMAND" "PUBLISH COMMAND"');
     process.exitCode = 2;
   } else {
     const [repo, base, left, right, entry, validate, publish] = input;

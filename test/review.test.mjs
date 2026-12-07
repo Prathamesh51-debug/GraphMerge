@@ -111,3 +111,44 @@ tasks:
   const peer = await reviewMerge({ ...parallel, publish: "compile-inventory" });
   assert.equal(peer.checks.merged.status, "violation", "A sibling dependency cannot validate another sibling");
 });
+
+test("Git reconciles two merge bases and the review reports a task absent in one", async (t) => {
+  const repo = await mkdtemp(join(tmpdir(), "graph-review-bases-"));
+  t.after(() => rm(repo, { recursive: true, force: true }));
+  async function git(...args) {
+    return (await command("git", [
+      "-c", "user.name=Graph Merge Test", "-c", "user.email=test@example.invalid",
+      "-c", "commit.gpgsign=false", ...args,
+    ], repo)).stdout.trim();
+  }
+  await git("init", "-b", "root");
+  await writeFile(join(repo, "Taskfile.yml"), 'version: "3"\ntasks: {}\n');
+  await git("add", "Taskfile.yml");
+  await git("commit", "-m", "Start Taskfile");
+  await git("switch", "-c", "workflow");
+  await writeFile(join(repo, "Taskfile.yml"), 'version: "3"\ntasks:\n  report:\n    cmds: [validate-report, export-report]\n');
+  await git("commit", "-am", "Add report workflow");
+  await git("switch", "-c", "documentation", "root");
+  await writeFile(join(repo, "README.md"), "# Inventory report\n");
+  await git("add", "README.md");
+  await git("commit", "-m", "Describe the report");
+
+  const tree = await git("merge-tree", "--write-tree", "workflow", "documentation");
+  const left = await git("commit-tree", tree, "-p", "workflow", "-p", "documentation", "-m", "Merge documentation");
+  const right = await git("commit-tree", tree, "-p", "documentation", "-p", "workflow", "-m", "Merge workflow");
+  await git("branch", "left-review", left);
+  await git("branch", "right-review", right);
+
+  const options = {
+    repo, base: "auto", left: "left-review", right: "right-review", entry: "report",
+    validate: "validate-report", publish: "export-report", relate: executable(process.env.RELATE_BIN, "relate"),
+  };
+  const report = await reviewMerge(options);
+  assert.equal(report.mergedTree, tree);
+  assert.deepEqual(report.bases.map(({ status }) => status).sort(), ["covered", "entry-unavailable"]);
+  assert.equal(report.checks.base.status, "mixed");
+  assert.equal(report.checks.merged.status, "covered");
+  assert.equal(report.mergeOnly, false);
+  assert.equal((await git("status", "--porcelain")), "");
+  await assert.rejects(reviewMerge({ ...options, base: "workflow" }), /Use auto to review all of them/);
+});
