@@ -6,6 +6,7 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "start": "node src/server.mjs",
+    "review": "node src/review.mjs",
     "test": "node --test"
   }
 }

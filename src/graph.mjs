@@ -20,14 +20,14 @@ function atSources({ declarations }) {
   return new Map(declarations.map((event) => [event.source, event.step]));
 }
 
-export async function inspectRevision(workflow, relate, revision, references) {
+export async function inspectRevision(workflow, relate, revision, references, policy = null) {
   const { paths } = await workflow.inspect(revision);
   const [base, changeA, changeB] = references.map(atSources);
   const originOf = ({ source, step }) => {
     if (base.get(source) === step) return "base";
     if (changeA.get(source) === step) return "change-a";
     if (changeB.get(source) === step) return "change-b";
-    return "repair";
+    return policy ? "combined" : "repair";
   };
   const labeledPaths = Object.fromEntries(Object.entries(paths).map(([run, events]) => [
     run, events.map((event) => ({ ...event, origin: originOf(event) })),
@@ -54,7 +54,8 @@ MATCH (a:Event {key:link.a}), (b:Event {key:link.b})
 CREATE (a)-[:NEXT]->(b)
 `;
   await command(relate, ["--database", store, loadLinks], directory);
-  const { stdout } = await command(relate, ["--database", store, "--read-only", "--mode", "json", policyQuery], directory);
+  const query = policy ? policyQuery.replace(/'(publish|validate)'/g, (_, name) => JSON.stringify(policy[name])) : policyQuery;
+  const { stdout } = await command(relate, ["--database", store, "--read-only", "--mode", "json", query], directory);
   const violations = JSON.parse(stdout).data;
   if (!Array.isArray(violations)) throw new Error("Relate did not return policy results.");
   return { paths: labeledPaths, violations, store };

@@ -31,6 +31,18 @@ The Go Task runner executes manifests from a temporary Git repository. Graph Mer
 
 The analyzer supports the report example's literal ordered commands and local flattened Taskfile includes. It rejects unsupported commands and manifest fields. The example uses synthetic data and is intended as a merge review demonstration. Broader Task features such as templated conditions and parallel dependencies require additional execution semantics.
 
+## Review a local merge
+
+Use the command below to compare a common base and two local Git branches. Substitute a repository path, the actual branch names, the entry task name, and the full literal commands that your workflow uses for validation and publication.
+
+```sh
+npm run review -- ../inventory main cache export-only inventory "check-inventory" "export-inventory"
+```
+
+This review reads committed `Taskfile.yml` manifests in JSON-compatible YAML. It supports ordered task calls and flattened local includes. It merges the selected revisions in a temporary bare repository and never executes the workflow commands. The JSON output shows the status of the base, each branch and the merge, with Taskfile locations for a missing validation step. A covered route means that the configured validation command precedes publication in the graph. It does not verify the behavior of the validation command or infer side effects inside scripts.
+
+The merge exits with code 0 when publication is covered, 1 when validation is missing, and 2 when publication is unreachable or review cannot finish. Set `RELATE_BIN` if Relate is outside PATH.
+
 ## Verify
 
 ```sh

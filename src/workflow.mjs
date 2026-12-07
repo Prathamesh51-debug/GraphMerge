@@ -89,7 +89,10 @@ export async function createWorkflow() {
   };
 }
 
-export async function expandWorkflow(read) {
+export async function expandWorkflow(read, {
+  entries = { normal: "ci-normal", retry: "ci-retry" },
+  commandLabel = (item) => /^node steps\.mjs (reset|validate|prepare|publish|smoke)$/.exec(item)?.[1],
+} = {}) {
   const root = await read("Taskfile.yml");
   const tasks = new Map();
   function register(file, manifest, permitted) {
@@ -118,9 +121,9 @@ export async function expandWorkflow(read) {
       if (typeof item === "object" && item && Object.keys(item).length === 1 && typeof item.task === "string") {
         return { step: item.task, kind: "call", source, file };
       }
-      const match = typeof item === "string" && /^node steps\.mjs (reset|validate|prepare|publish|smoke)$/.exec(item);
-      if (!match) throw new Error(`Cannot analyze command in ${source}.`);
-      return { step: match[1], kind: "command", source, file };
+      const step = typeof item === "string" && commandLabel(item);
+      if (!step) throw new Error(`Cannot analyze command in ${source}.`);
+      return { step, kind: "command", source, file };
     }),
   ]));
   function expand(name, active, events) {
@@ -134,7 +137,7 @@ export async function expandWorkflow(read) {
     return events;
   }
   return {
-    paths: { normal: expand("ci-normal", new Set(), []), retry: expand("ci-retry", new Set(), []) },
+    paths: Object.fromEntries(Object.entries(entries).map(([run, task]) => [run, expand(task, new Set(), [])])),
     declarations: [...declared.values()].flat(),
   };
 }
