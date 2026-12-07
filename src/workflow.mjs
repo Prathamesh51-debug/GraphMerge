@@ -99,7 +99,7 @@ export async function expandWorkflow(read, {
   const tasks = new Map();
   const metadata = staticReview ? ["env", "vars"] : [];
   const supportedTask = staticReview
-    ? ["cmds", "cmd", "desc", "summary", "env", "vars", "sources", "generates", "deps", "dir", "run"]
+    ? ["cmds", "cmd", "desc", "summary", "env", "vars", "sources", "generates", "deps", "dir", "run", "internal"]
     : ["cmds"];
   function register(file, manifest, permitted) {
     if (!manifest || String(manifest.version) !== "3" || !manifest.tasks
@@ -166,6 +166,7 @@ export async function expandWorkflow(read, {
       if (!definition || !Array.isArray(commands)
         || (definition.cmd !== undefined && (typeof definition.cmd !== "string" || definition.cmds !== undefined))
         || (definition.deps !== undefined && !Array.isArray(definition.deps))
+        || (definition.internal !== undefined && typeof definition.internal !== "boolean")
         || (definition.run !== undefined && !["always", "once"].includes(definition.run))
         || Object.keys(definition).some((key) => !supportedTask.includes(key))) {
         throw new Error(`Cannot analyze task ${name} in ${file}.`);
@@ -214,7 +215,7 @@ export async function expandWorkflow(read, {
   }
   return {
     paths: Object.fromEntries(Object.entries(entries)
-      .filter(([, task]) => !allowMissingEntries || tasks.has(task))
+      .filter(([, task]) => !allowMissingEntries || (tasks.has(task) && tasks.get(task).definition?.internal !== true))
       .map(([run, task]) => [run, expandEntry(task)])),
     declarations,
   };

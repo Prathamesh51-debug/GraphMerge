@@ -1,6 +1,7 @@
 import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { command } from "./workflow.mjs";
+import { inspectGoArchive } from "./go-archive.mjs";
 
 export const policyQuery = `
 MATCH p=(start:Event {kind:'entry'})-[:NEXT*1..32]->(publish:Event {kind:'command', step:'publish'})
@@ -12,6 +13,14 @@ RETURN start.run AS run, publish.key AS target,
          {step:event.step, kind:event.kind, source:event.source, origin:event.origin, cacheable:event.cacheable,
           directory:event.directory}] AS trace
 ORDER BY length(p), run
+`.trim();
+
+const archiveQuery = `
+MATCH p=(start:Event {kind:'entry'})-[:NEXT*1..32]->(download:Event {kind:'command', step:'Go archive'})
+RETURN download.key AS target,
+       [event IN nodes(p) |
+         {step:event.step, kind:event.kind, source:event.source}] AS trace
+ORDER BY length(p)
 `.trim();
 
 function cypherRows(rows) {
@@ -38,17 +47,26 @@ export async function inspectRevision(workflow, relate, revision, references, po
   const labeledPaths = Object.fromEntries(Object.entries(paths).map(([run, events]) => [
     run, events.map((event) => ({ ...event, origin: originOf(event) })),
   ]));
-  if (!Object.keys(paths).length) return { paths: labeledPaths, violations: [] };
+  if (!Object.keys(paths).length) return { paths: labeledPaths, violations: [], archives: [] };
   const directory = await mkdtemp(join(workflow.directory, "evidence-"));
   const store = join(directory, "case.rl");
   const nodes = [];
   const links = [];
+  const archives = new Map();
   for (const [run, events] of Object.entries(labeledPaths)) {
     const withEntry = [{ step: run, kind: "entry", source: "", origin: "base" }, ...events];
     for (const [index, { step, kind, source, origin, cacheable = false, predecessors, directory: cwd = ".",
       bindings = {}, rendered = step }] of withEntry.entries()) {
-      nodes.push({ key: `${run}:${index}`, step, kind, source, origin, run, cacheable,
-        cwd, bindings: JSON.stringify(bindings), rendered });
+      const key = `${run}:${index}`;
+      if (policy?.goArchive && kind === "command") {
+        const archive = inspectGoArchive(rendered);
+        if (archive) archives.set(key, archive);
+        nodes.push({ key, step: archive ? "Go archive" : "shell command", kind, source, origin, run, cacheable,
+          cwd, bindings: "", rendered: "" });
+      } else {
+        nodes.push({ key, step, kind, source, origin, run, cacheable,
+          cwd, bindings: JSON.stringify(bindings), rendered });
+      }
       for (const before of predecessors ?? []) links.push({ a: `${run}:${before + 1}`, b: `${run}:${index}` });
     }
   }
@@ -64,14 +82,19 @@ MATCH (a:Event {key:link.a}), (b:Event {key:link.b})
 CREATE (a)-[:NEXT]->(b)
 `;
   await command(relate, ["--database", store, loadLinks], directory);
-  const query = policy ? policyQuery.replace(/'(publish|validate)'/g, (_, name) => JSON.stringify(policy[name])) : policyQuery;
+  const query = policy?.goArchive ? archiveQuery
+    : policy ? policyQuery.replace(/'(publish|validate)'/g, (_, name) => JSON.stringify(policy[name])) : policyQuery;
   const { stdout } = await command(relate, ["--database", store, "--read-only", "--mode", "json", query], directory);
-  const violations = JSON.parse(stdout).data;
-  if (!Array.isArray(violations)) throw new Error("Relate did not return policy results.");
+  const matches = JSON.parse(stdout).data;
+  if (!Array.isArray(matches)) throw new Error("Relate did not return policy results.");
   const targets = new Set();
-  return { paths: labeledPaths, violations: violations.filter(({ target }) => {
+  const results = matches.filter(({ target }) => {
     if (targets.has(target)) return false;
     targets.add(target);
     return true;
-  }), store };
+  });
+  if (policy?.goArchive) {
+    return { paths: labeledPaths, archives: results.map(({ target, trace }) => ({ ...archives.get(target), trace })), store };
+  }
+  return { paths: labeledPaths, violations: results, store };
 }

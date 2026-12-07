@@ -58,6 +58,7 @@ tasks:
       - export-inventory
       - 'echo {{.MODE}}'
   check:
+    internal: true
     sources: [inventory.csv]
     generates: [validation.json]
     cmds:
@@ -71,6 +72,8 @@ tasks:
   const cached = await reviewMerge({ ...options, left: "base", right: "ordinary-yaml" });
   assert.equal(cached.checks.merged.status, "inconclusive");
   assert.equal(cached.checks.merged.checkpoints[0].cacheable, true);
+  const internal = await reviewMerge({ ...options, left: "base", right: "ordinary-yaml", entry: "check" });
+  assert.equal(internal.checks.merged.status, "entry-unavailable");
 
   await git("switch", "-c", "malformed", "base");
   await writeFile(join(repo, "Taskfile.yml"), "version: '3'\ntasks: [\n");

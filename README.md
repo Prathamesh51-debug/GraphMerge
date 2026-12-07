@@ -42,13 +42,21 @@ Use the command below to compare a common base and two local Git branches. Subst
 npm run review -- ../inventory auto cache export-only inventory "check-inventory" "export-inventory"
 ```
 
-This review reads committed `Taskfile.yml` manifests in standard YAML or JSON. It supports ordered commands and task calls, parallel `deps`, literal task working directories, flattened local includes, and source/output cache declarations. It records explicitly passed variables, supports simple `ref: .NAME` bindings, and shows substitutions for known variables while matching policy commands against their source text. Complex expressions and dynamic shell variables stay unresolved. A potential violation that depends on template output or cached validation is inconclusive. Conditional task execution and repeated run-once invocations remain outside the model.
+This review reads committed `Taskfile.yml` manifests in standard YAML or JSON. It supports ordered commands and task calls, including calls to internal tasks, parallel `deps`, literal task working directories, flattened local includes, and source/output cache declarations. It records explicitly passed variables, supports simple `ref: .NAME` bindings, and shows substitutions for known variables while matching policy commands against their source text. Complex expressions and dynamic shell variables stay unresolved. A potential violation that depends on template output or cached validation is inconclusive. Conditional task execution and repeated run-once invocations remain outside the model.
 
 Use `auto` to let Git consolidate multiple common ancestors when it calculates the merged tree. Graph Merge reports each real base separately, including when the selected entry task was absent from an older base. You can name the base explicitly when the branches have exactly one merge base.
 
-The review merges in a temporary bare repository without executing workflow commands. It compares the base, each branch and the merge, and reports Taskfile locations for the selected commands. A covered result establishes that the literal, non-cacheable validation command is an ancestor of publication in the execution graph. Sibling dependencies can run in either order. The parent task waits for all of them. The review does not verify shell behavior or inspect side effects inside scripts.
+The review merges in a temporary bare repository without executing workflow commands. It compares the base, each branch and the merge, and reports Taskfile locations for the selected commands. A covered validation-order result establishes that the literal, non-cacheable validation command is an ancestor of publication in the execution graph. Sibling dependencies can run in either order. The parent task waits for all of them.
 
 The merge exits with code 0 when publication is covered, 1 when validation is missing, and 2 when the result is inconclusive, publication is unreachable, or review cannot finish. Set `RELATE_BIN` if Relate is outside PATH.
+
+### Go installer archive review
+
+```sh
+npm run review -- ../project auto main setup-branch setup-dev --go-archive linux-arm64
+```
+
+This policy traces the entry task to downloads from `go.dev/dl` and checks the archive selected on Linux ARM64 when installation is required. It recognizes direct archive URLs and simple `case "$(uname -m)"` mappings in a guarded Go install block. It reads shell text without running the installer. The review exits with code 1 for an architecture mismatch, 0 for a resolved ARM64 selection, and 2 when the selection is inconclusive, no recognized archive is reachable, or review cannot finish. A finding on an original branch also appears on that branch's result so it can be distinguished from a merge-only violation.
 
 ## Verify
 

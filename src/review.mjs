@@ -20,8 +20,8 @@ export async function listRepositoryBranches(input) {
   return { repo, branches: refs.split(/\r?\n/).filter(Boolean) };
 }
 
-export async function reviewMerge({ repo, base, left, right, entry, validate, publish, relate }) {
-  if (![entry, validate, publish].every(Boolean) || validate === publish) {
+export async function reviewMerge({ repo, base, left, right, entry, validate, publish, goArchive = false, relate }) {
+  if (!entry || (!goArchive && (![validate, publish].every(Boolean) || validate === publish))) {
     throw new Error("Specify an entry task and distinct, exact validation and publish commands.");
   }
   const directory = await mkdtemp(join(tmpdir(), "graph-merge-review-"));
@@ -77,8 +77,14 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
     const references = [];
     for (const commit of commits) references.push(await workflow.inspect(commit));
     async function check(revision) {
-      const result = await inspectRevision(workflow, relate, revision, references, { validate, publish });
+      const result = await inspectRevision(workflow, relate, revision, references, { validate, publish, goArchive });
       const events = result.paths[entry];
+      if (goArchive) {
+        const archives = result.archives;
+        const status = !events ? "entry-unavailable" : ["violation", "inconclusive", "covered"]
+          .find((name) => archives.some((archive) => archive.status === name)) ?? "no-archive";
+        return { status, archives };
+      }
       if (!events) return { status: "entry-unavailable", violations: [], checkpoints: [], calls: [], resolvedCommands: [] };
       const commands = events.filter(({ kind }) => kind === "command");
       const publication = commands.filter(({ step }) => step === publish);
@@ -112,10 +118,11 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
       : { status: statuses.size === 1 ? bases[0].status : "mixed" };
     const checks = { base: baseCheck, left: await check(leftId), right: await check(rightId), merged: await check(tree) };
     return {
-      entry, validate, publish, bases, mergedTree: tree,
+      entry, ...(goArchive ? { policy: "go-archive", platform: "linux-arm64", scenario: "Go installation required" }
+        : { validate, publish }), bases, mergedTree: tree,
       mergeOnly: checks.merged.status === "violation"
         && [...bases, checks.left, checks.right].every(({ status }) =>
-          ["covered", "publish-unreachable", "entry-unavailable"].includes(status)),
+          ["covered", "publish-unreachable", "entry-unavailable", "no-archive"].includes(status)),
       checks,
     };
   } catch (error) {
@@ -133,13 +140,15 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const input = process.argv.slice(2);
-  if (input.length !== 7) {
+  const goArchive = input[5] === "--go-archive";
+  if (input.length !== 7 || (goArchive && input[6] !== "linux-arm64")) {
     console.error('Usage: npm run review -- REPO AUTO_OR_BASE LEFT RIGHT ENTRY "VALIDATE COMMAND" "PUBLISH COMMAND"');
+    console.error("       npm run review -- REPO AUTO_OR_BASE LEFT RIGHT ENTRY --go-archive linux-arm64");
     process.exitCode = 2;
   } else {
     const [repo, base, left, right, entry, validate, publish] = input;
     try {
-      const report = await reviewMerge({ repo, base, left, right, entry, validate, publish,
+      const report = await reviewMerge({ repo, base, left, right, entry, validate, publish, goArchive,
         relate: executable(process.env.RELATE_BIN, "relate") });
       console.log(JSON.stringify(report, null, 2));
       process.exitCode = report.checks.merged.status === "violation" ? 1 : report.checks.merged.status === "covered" ? 0 : 2;
