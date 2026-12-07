@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -23,7 +23,9 @@ export async function listRepositoryBranches(input) {
 
 const manifestNames = ["Taskfile.yml", "taskfile.yml", "Taskfile.yaml", "taskfile.yaml"];
 
-export async function reviewMerge({ repo, base, left, right, entry, validate, publish, goArchive = false, bufVersion, relate }) {
+export async function reviewMerge({
+  repo, base, left, right, entry, validate, publish, goArchive = false, bufVersion, bufVersionRepair, relate,
+}) {
   if (bufVersion && (!/^[\w.-]+(?::[\w.-]+)*$/.test(bufVersion.task ?? "")
     || !/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(bufVersion.workflow ?? ""))) {
     throw new Error("Specify a task name and a YAML file directly under .github/workflows.");
@@ -150,6 +152,19 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
     const baseCheck = bases.length === 1 ? bases[0]
       : { status: statuses.size === 1 ? bases[0].status : "mixed" };
     const checks = { base: baseCheck, left: await check(leftId), right: await check(rightId), merged: await check(tree) };
+    let repair;
+    if (bufVersion && bufVersionRepair) {
+      const upstreamCommit = (await git(clone, "rev-parse", "--verify", "--end-of-options", `${bufVersionRepair}^{commit}`)).stdout.trim();
+      const { stdout: patch } = await git(clone, "diff", "--no-ext-diff", "--no-textconv", "--binary",
+        `${upstreamCommit}^`, upstreamCommit, "--", bufVersion.workflow);
+      if (!patch) throw new Error("The upstream commit does not change this workflow.");
+      const patchFile = join(directory, "upstream.patch");
+      await writeFile(patchFile, patch);
+      await git(clone, "read-tree", tree);
+      await git(clone, "apply", "--cached", "--whitespace=nowarn", patchFile);
+      const repairedTree = (await git(clone, "write-tree")).stdout.trim();
+      repair = { upstreamCommit, tree: repairedTree, check: await check(repairedTree) };
+    }
     return {
       ...(bufVersion ? { policy: "buf-version", ...bufVersion } : {
         entry, ...(goArchive ? { policy: "go-archive", platform: "linux-arm64", scenario: "Go installation required" }
@@ -158,7 +173,7 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
       mergeOnly: checks.merged.status === "violation"
         && [...bases, checks.left, checks.right].every(({ status }) =>
           ["covered", "publish-unreachable", "entry-unavailable", "no-archive", "unpinned"].includes(status)),
-      checks,
+      checks, ...(repair ? { repair } : {}),
     };
   } catch (error) {
     failed = true;

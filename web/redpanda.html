@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151b2b">
+  <title>Redpanda replay · Graph Merge</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/redpanda.mjs"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><strong>Graph Merge</strong></div>
+    <nav class="top-actions" aria-label="Demos"><a href="/">Report workflow</a><a href="/#local-review">Review local branches</a></nav>
+  </header>
+  <main class="redpanda">
+    <section class="intro" aria-labelledby="headline">
+      <div>
+        <p class="context"><a id="upstream" href="https://github.com/redpanda-data/console">Redpanda Console</a></p>
+        <h1 id="headline">Two green PRs.<br>One broken merge.</h1>
+        <p class="intro-copy">Replay the original branches to see how two passing checks left CI using the wrong Buf formatter.</p>
+      </div>
+    </section>
+    <section class="review" aria-labelledby="replay-title">
+      <div class="toolbar">
+        <div><h2 id="replay-title">Buf formatter replay</h2><p id="replay-status" role="status">Loading upstream CI records…</p></div>
+        <div class="controls">
+          <button class="button secondary" id="redpanda-reset" hidden>Reset</button>
+          <button class="button primary" id="redpanda-action" disabled>Merge original PRs</button>
+        </div>
+      </div>
+      <p id="redpanda-error" class="error" role="alert" hidden></p>
+      <div class="rp-flow" id="redpanda-flow" data-phase="branches" aria-busy="true">
+        <div class="rp-branches" id="redpanda-branches" aria-label="Original pull requests"></div>
+        <div class="rp-join" aria-hidden="true"><i></i><i></i><i></i></div>
+        <section class="rp-result" id="redpanda-result" aria-labelledby="redpanda-result-title">
+          <div class="rp-wait">
+            <h3 id="redpanda-result-title" tabindex="-1">Awaiting merge</h3>
+            <p>Git combines the original heads. Relate compares the Taskfile version with each Actions pin in the result.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+    <section class="evidence" id="redpanda-evidence" aria-labelledby="record-title" hidden>
+      <div>
+        <h2 id="record-title">What failed upstream</h2>
+        <p>The <code>validate</code> job failed on <code>master</code>. In the formatter replay, Buf 1.65.0 would reformat 37 of 61 protos. Buf 1.71.0 matched all 61.</p>
+        <div class="artifacts" id="redpanda-record-links"></div>
+      </div>
+      <div>
+        <h2 id="redpanda-fix-title">Upstream fix</h2>
+        <p id="redpanda-fix-detail">Redpanda updated the three Actions pins to match the Taskfile. Apply that patch to the replay and rerun the version check.</p>
+      </div>
+    </section>
+  </main>
+  <footer>Local Git replay and Relate checks <span>CI outcomes link to the original GitHub Actions runs.</span></footer>
+</body>
+</html>

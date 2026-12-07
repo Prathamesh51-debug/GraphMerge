@@ -127,6 +127,54 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 .local-trace li { padding: 7px 0 7px 4px; overflow-wrap: anywhere; }
 .local-trace li code { display: block; margin: 3px 0; color: var(--quiet); }
 
+.redpanda { margin-bottom: 32px; }
+.redpanda .intro { padding-bottom: 34px; }
+.redpanda .context a { color: var(--quiet); text-underline-offset: 4px; }
+.rp-flow { display: grid; grid-template-columns: minmax(230px, .72fr) 72px minmax(0, 1.3fr); padding: 20px; }
+.rp-branches { display: grid; gap: 12px; }
+.rp-branch { --branch-ink: var(--blue); border: 1px solid var(--line); border-left: 3px solid var(--branch-ink); border-radius: 9px; background: var(--panel); padding: 14px 16px; }
+.rp-branch.violet { --branch-ink: var(--violet); }
+.rp-branch-meta, .rp-record, .rp-result-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.rp-branch-meta a { color: var(--branch-ink); font-weight: 680; }
+.rp-branch-meta code, .rp-record a { color: var(--quiet); font-size: 12px; }
+.rp-branch h3 { margin: 9px 0 5px; font-size: 18px; letter-spacing: -.025em; }
+.rp-branch-version { color: var(--branch-ink); font-size: 14px; }
+.rp-record { margin-top: 13px; }
+.rp-join { position: relative; min-height: 40px; --join-color: var(--line); }
+.rp-join i { position: absolute; display: block; width: 50%; height: 25%; border-color: var(--join-color); border-style: solid; border-width: 1px 1px 0 0; border-radius: 0 13px 0 0; top: 25%; }
+.rp-join i:nth-child(2) { top: 50%; transform: scaleY(-1); }
+.rp-join i:nth-child(3) { width: 50%; height: 1px; left: 50%; top: 50%; border: 0; background: var(--join-color); border-radius: 0; }
+.rp-result { --result-accent: var(--quiet); min-width: 0; min-height: 274px; display: grid; align-content: center; border: 1px solid var(--line); border-radius: 11px; background: #171f31; padding: clamp(15px, 2.4vw, 30px); }
+.rp-result-heading { justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.rp-result h3 { font-size: clamp(20px, 3.1vw, 29px); letter-spacing: -.04em; }
+.rp-wait { max-width: 37ch; color: var(--quiet); }
+.rp-wait h3 { margin-bottom: 8px; color: var(--ink); }
+.rp-wait p { font-size: 14px; line-height: 1.55; }
+.rp-compare { display: grid; grid-template-columns: minmax(0, 1fr) 35px minmax(0, 1fr); align-items: center; }
+.rp-version { min-width: 0; padding: 12px; display: grid; gap: 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
+.rp-version span, .rp-version a { color: var(--quiet); font-size: 12px; overflow-wrap: anywhere; }
+.rp-version code { color: var(--violet); font-size: clamp(22px, 4vw, 39px); line-height: 1; letter-spacing: -.07em; }
+.rp-version:last-child code, .rp-compare-mark { color: var(--result-accent); }
+.rp-compare-mark { justify-self: center; font-size: 24px; }
+.rp-jobs { display: grid; gap: 7px; padding: 0; margin: 14px 0 0; list-style: none; }
+.rp-jobs li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--quiet); }
+.rp-jobs code { color: var(--result-accent); }
+.rp-jobs li span { color: var(--ink); margin-left: auto; }
+.rp-flow[data-phase="merged"] .rp-result { --result-accent: var(--amber); border-color: #74604c; }
+.rp-flow[data-phase="repaired"] .rp-result { --result-accent: var(--green); border-color: #487365; }
+.rp-flow[data-phase="merged"] .rp-join { --join-color: var(--amber); }
+.rp-flow[data-phase="repaired"] .rp-join { --join-color: var(--green); }
+.rp-result > :is(.rp-result-heading, .rp-compare, .rp-jobs) { animation: reveal-pins .46s ease-out both; }
+.rp-result > .rp-compare { animation-delay: .09s; }
+.rp-result > .rp-jobs { animation-delay: .17s; }
+@keyframes reveal-pins {
+  from { opacity: .28; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-result > * { animation: none; }
+}
+
 @media (max-width: 800px) {
   .intro { align-items: start; flex-direction: column; padding-top: 30px; gap: 14px; }
   .lane-heading { min-height: 73px; }
@@ -143,4 +191,8 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
   .placeholder { min-height: 145px; }
   .review-fields { grid-template-columns: 1fr; }
   .review-form { align-items: stretch; flex-direction: column; }
+  .rp-flow { grid-template-columns: 1fr; padding: 12px; }
+  .rp-join i { display: none; }
+  .rp-join i:nth-child(3) { display: block; width: 1px; height: 100%; top: 0; }
+  .rp-result { min-height: 195px; }
 }

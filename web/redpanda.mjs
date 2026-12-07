@@ -1,0 +1,155 @@
+const byId = (id) => document.getElementById(id);
+const flow = byId("redpanda-flow");
+const result = byId("redpanda-result");
+const action = byId("redpanda-action");
+const reset = byId("redpanda-reset");
+const evidence = byId("redpanda-evidence");
+const initialResult = result.firstElementChild.cloneNode(true);
+let source;
+let phase = "branches";
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function link(url, text) {
+  const node = element("a", "", text);
+  node.href = url;
+  node.target = "_blank";
+  node.rel = "noopener";
+  return node;
+}
+
+async function request(path, method = "GET") {
+  const response = await fetch("/api/redpanda" + path, { method });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
+function renderBranches() {
+  byId("redpanda-branches").replaceChildren(...source.branches.map((branch, index) => {
+    const lane = element("article", `rp-branch ${index ? "violet" : "blue"}`);
+    const metadata = element("div", "rp-branch-meta");
+    metadata.append(link(`${source.upstream}/pull/${branch.pr}`, `PR #${branch.pr}`),
+      element("code", "", branch.commit.slice(0, 8)));
+    const record = element("div", "rp-record");
+    record.append(element("span", "badge good", "✓ CI passed"),
+      link(`${source.upstream}/actions/runs/${branch.run}`, "View original run ↗"));
+    lane.append(metadata, element("h3", "", branch.change),
+      element("code", "rp-branch-version", `Buf ${branch.version}`), record);
+    return lane;
+  }));
+}
+
+function renderReview(report, repaired) {
+  const merged = report.checks.merged;
+  const current = repaired ? report.repair.check : merged;
+  if (current.status !== (repaired ? "covered" : "violation")) {
+    throw new Error("The Redpanda version check returned an unexpected result.");
+  }
+  const mismatch = current.violations.length > 0;
+  const compare = element("div", "rp-compare");
+  const description = element("div", "rp-result-heading");
+  const title = element("h3", "", mismatch ? "Buf version mismatch" : "Buf versions match");
+  title.id = "redpanda-result-title";
+  title.tabIndex = -1;
+  description.append(title, element("span", `badge ${mismatch ? "warning" : "good"}`,
+    mismatch && report.mergeOnly ? "Merge-only finding" : repaired ? "Patch applied" : "Merged"));
+  const taskfile = element("div", "rp-version");
+  taskfile.append(element("span", "", "Taskfile installer"), element("code", "", current.taskfile.version),
+    link(`${source.upstream}/blob/${source.failure.commit}/${current.taskfile.file}#L${current.taskfile.line}`,
+      `${current.taskfile.file}:${current.taskfile.line}`));
+  const path = element("span", "rp-compare-mark", mismatch ? "≠" : "=");
+  path.setAttribute("aria-label", mismatch ? "differs from" : "matches");
+  const actions = element("div", "rp-version");
+  const validation = current.pins.find(({ job }) => job === "validate");
+  const actionsVersion = element("code", "", validation.version);
+  actions.append(element("span", "", "GitHub Actions"), actionsVersion,
+    link(`${source.upstream}/blob/${repaired ? source.fix.commit : source.failure.commit}/${validation.file}#L${validation.line}`,
+      `${validation.file}:${validation.line}`));
+  compare.append(taskfile, path, actions);
+  const jobs = element("ul", "rp-jobs");
+  for (const pin of current.pins) {
+    const job = element("li", "", pin.job);
+    job.append(element("code", "", pin.version));
+    if (pin.job === "validate") job.append(element("span", "", "Formatter check"));
+    jobs.append(job);
+  }
+  result.replaceChildren(description, compare, jobs);
+  flow.dataset.phase = repaired ? "repaired" : "merged";
+  evidence.hidden = false;
+
+  byId("redpanda-record-links").replaceChildren(
+    link(`${source.upstream}/actions/runs/${source.failure.run}`, "Failed run on master ↗"),
+    link(`${source.upstream}/pull/${source.fix.pr}`, `Fix PR #${source.fix.pr} ↗`),
+  );
+  if (repaired) {
+    byId("redpanda-fix-detail").textContent =
+      `Applied commit ${report.repair.upstreamCommit.slice(0, 8)} to the replay. Relate rechecked all ${current.pins.length} Actions pins and found zero mismatches.`;
+    title.focus({ preventScroll: true });
+  }
+}
+
+async function advance() {
+  const repair = phase === "merged";
+  action.disabled = true;
+  reset.disabled = true;
+  flow.setAttribute("aria-busy", "true");
+  byId("redpanda-error").hidden = true;
+  byId("replay-status").textContent = repair ? "Applying the upstream patch and rechecking the pins…"
+    : "Loading the pinned revisions and running Git and Relate…";
+  try {
+    const report = await request(repair ? "/repair" : "/merge", "POST");
+    renderReview(report, repair);
+    phase = repair ? "repaired" : "merged";
+    reset.hidden = false;
+    action.hidden = repair;
+    action.textContent = "Apply upstream fix";
+    byId("replay-status").textContent = repair ? "Every Actions pin now matches the Taskfile."
+      : "Git merged cleanly. Relate found conflicting versions.";
+  } catch (error) {
+    byId("redpanda-error").textContent = error.message;
+    byId("redpanda-error").hidden = false;
+    byId("replay-status").textContent = "Retry the replay.";
+  } finally {
+    action.disabled = false;
+    reset.disabled = false;
+    flow.setAttribute("aria-busy", "false");
+  }
+}
+
+function restart() {
+  phase = "branches";
+  flow.dataset.phase = phase;
+  result.replaceChildren(initialResult.cloneNode(true));
+  evidence.hidden = true;
+  byId("redpanda-fix-detail").textContent =
+    "Redpanda updated the three Actions pins to match the Taskfile. Apply that patch to the replay and rerun the version check.";
+  byId("redpanda-error").hidden = true;
+  byId("replay-status").textContent = "Both original PRs passed Buf CI.";
+  action.textContent = "Merge original PRs";
+  action.disabled = false;
+  action.hidden = false;
+  reset.hidden = true;
+}
+
+action.addEventListener("click", advance);
+reset.addEventListener("click", () => {
+  restart();
+  action.focus();
+});
+try {
+  source = await request("");
+  renderBranches();
+  restart();
+} catch (error) {
+  byId("redpanda-error").textContent = "Could not load the upstream CI records. Reload the page to retry.";
+  byId("redpanda-error").hidden = false;
+  byId("replay-status").textContent = "CI records unavailable.";
+} finally {
+  flow.setAttribute("aria-busy", "false");
+}

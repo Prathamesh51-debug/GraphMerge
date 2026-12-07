@@ -19,6 +19,12 @@ npm start -- C:\tools\task.exe C:\tools\relate.exe
 
 Set `GRAPH_MERGE_PORT` if port 4173 is occupied. The server listens on the loopback interface only.
 
+## Replay the Redpanda Console regression
+
+Open [Redpanda replay](http://127.0.0.1:4173/redpanda) to see the passing CI runs for PRs #2512 and #2518. **Merge original PRs** runs Git and Relate against the pinned commits. **Apply upstream fix** applies PR #2529’s workflow patch to the replayed tree and checks the pins again. The demo links to recorded GitHub Actions runs and performs the version check locally.
+
+The first merge fetches the original revisions from GitHub into a temporary bare repository. To replay offline, set `GRAPH_MERGE_REDPANDA_REPO` to the absolute path of a local Git repository containing the original PR heads and fix commit.
+
 ## Review the merge
 
 1. **Merge changes** combines the two Git branches and runs the normal and retry smoke checks. The checks pass, but Relate finds a retry route to Publish that omits Validate.

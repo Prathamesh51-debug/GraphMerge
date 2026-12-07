@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createDemo } from "./demo.mjs";
 import { policyQuery } from "./graph.mjs";
+import { disposeRedpanda, redpandaEvidence, replayRedpanda } from "./redpanda.mjs";
 import { listRepositoryBranches, reviewMerge } from "./review.mjs";
 import { checkTools, executable } from "./workflow.mjs";
 
@@ -17,6 +18,8 @@ const maxAge = 30 * 60 * 1000;
 const staticFiles = new Map([
   ["/", ["index.html", "text/html"]],
   ["/app.mjs", ["app.mjs", "text/javascript"]],
+  ["/redpanda", ["redpanda.html", "text/html"]],
+  ["/redpanda.mjs", ["redpanda.mjs", "text/javascript"]],
   ["/review.mjs", ["review.mjs", "text/javascript"]],
   ["/styles.css", ["styles.css", "text/css"]],
 ]);
@@ -39,6 +42,7 @@ async function requestData(request) {
 }
 
 let reviewing = false;
+let replayingRedpanda = false;
 
 const server = createServer(async (request, response) => {
   if (!["127.0.0.1", "localhost"].some((host) => request.headers.host === `${host}:${port}`)) {
@@ -59,6 +63,25 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === "GET" && path === "/api/engine") {
       return json(response, 200, { versions, policyQuery });
+    }
+    if (request.method === "GET" && path === "/api/redpanda") {
+      return json(response, 200, redpandaEvidence);
+    }
+    if (request.method === "POST" && ["/api/redpanda/merge", "/api/redpanda/repair"].includes(path)) {
+      if (request.headers.origin !== `http://${request.headers.host}`) {
+        return json(response, 403, { error: "Open the Redpanda replay in this browser." });
+      }
+      if (replayingRedpanda) return json(response, 409, { error: "A Redpanda replay is already running." });
+      replayingRedpanda = true;
+      try {
+        return json(response, 200, await replayRedpanda({ relate, applyFix: path.endsWith("/repair") }));
+      } catch (error) {
+        const message = "stderr" in error ? "Git or Relate could not finish the Redpanda replay. Check the terminal and retry." : error.message;
+        if ("stderr" in error) console.error(error);
+        return json(response, 422, { error: message });
+      } finally {
+        replayingRedpanda = false;
+      }
     }
     if (request.method === "POST" && ["/api/repositories", "/api/review"].includes(path)) {
       if (request.headers.origin !== `http://${request.headers.host}`) {
@@ -143,6 +166,6 @@ const server = createServer(async (request, response) => {
 server.listen(port, "127.0.0.1", () => console.log(`Graph Merge is running at http://127.0.0.1:${port}`));
 process.once("SIGINT", () => {
   server.close(async () => {
-    await Promise.allSettled([...sessions.values()].map((session) => session.demo?.dispose()));
+    await Promise.allSettled([disposeRedpanda(), ...[...sessions.values()].map((session) => session.demo?.dispose())]);
   });
 });
