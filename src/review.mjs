@@ -1,9 +1,23 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inspectRevision } from "./graph.mjs";
 import { command, executable, expandWorkflow } from "./workflow.mjs";
+
+export async function listRepositoryBranches(input) {
+  if (typeof input !== "string" || !isAbsolute(input) || /^(?:\\\\|\/\/)/.test(input)) {
+    throw new Error("Enter the absolute path of a local Git working tree.");
+  }
+  let repo, refs;
+  try {
+    repo = (await command("git", ["rev-parse", "--show-toplevel"], input)).stdout.trim();
+    refs = (await command("git", ["for-each-ref", "--format=%(refname:short)", "refs/heads/"], repo)).stdout;
+  } catch {
+    throw new Error("Git could not read that working tree. Check the folder and its permissions.");
+  }
+  return { repo, branches: refs.split(/\r?\n/).filter(Boolean) };
+}
 
 export async function reviewMerge({ repo, base, left, right, entry, validate, publish, relate }) {
   if (![entry, validate, publish].every(Boolean) || validate === publish) {
@@ -16,12 +30,17 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
     const git = (cwd, ...args) => command("git", [
       "-c", "core.hooksPath=disabled-graph-merge-hooks", ...args,
     ], cwd);
-    const commits = await Promise.all([base, left, right].map(async (ref) =>
+    const [leftId, rightId] = await Promise.all([left, right].map(async (ref) =>
       (await git(source, "rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`)).stdout.trim()));
+    const { stdout: actualBase } = await git(source, "merge-base", "--all", leftId, rightId);
+    const baseId = base
+      ? (await git(source, "rev-parse", "--verify", "--end-of-options", `${base}^{commit}`)).stdout.trim()
+      : actualBase.trim();
+    if (!/^[a-f0-9]{40,64}$/.test(baseId) || actualBase.trim() !== baseId) {
+      throw new Error("The branches must have a single Git merge base.");
+    }
+    const commits = [baseId, leftId, rightId];
     await git(directory, "clone", "--bare", "--no-local", "--", source, clone);
-    const [baseId, leftId, rightId] = commits;
-    const { stdout: actualBase } = await git(clone, "merge-base", "--all", leftId, rightId);
-    if (actualBase.trim() !== baseId) throw new Error("The selected base must be the branches’ single Git merge base.");
     let tree;
     try {
       tree = (await git(clone, "merge-tree", "--write-tree", leftId, rightId)).stdout.trim();

@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createDemo } from "./demo.mjs";
 import { policyQuery } from "./graph.mjs";
+import { listRepositoryBranches, reviewMerge } from "./review.mjs";
 import { checkTools, executable } from "./workflow.mjs";
 
 const task = executable(process.argv[2] ?? process.env.TASK_BIN, "task");
@@ -16,6 +17,7 @@ const maxAge = 30 * 60 * 1000;
 const staticFiles = new Map([
   ["/", ["index.html", "text/html"]],
   ["/app.mjs", ["app.mjs", "text/javascript"]],
+  ["/review.mjs", ["review.mjs", "text/javascript"]],
   ["/styles.css", ["styles.css", "text/css"]],
 ]);
 
@@ -23,6 +25,20 @@ function json(response, status, body) {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
   response.end(JSON.stringify(body));
 }
+
+async function requestData(request) {
+  if (request.headers["content-type"] !== "application/json") throw new Error("Expected a JSON request.");
+  let data = "";
+  for await (const chunk of request.setEncoding("utf8")) {
+    data += chunk;
+    if (data.length > 8192) throw new Error("The request is too large.");
+  }
+  const body = JSON.parse(data);
+  if (!body || Array.isArray(body) || typeof body !== "object") throw new Error("Expected a form submission.");
+  return body;
+}
+
+let reviewing = false;
 
 const server = createServer(async (request, response) => {
   if (!["127.0.0.1", "localhost"].some((host) => request.headers.host === `${host}:${port}`)) {
@@ -43,6 +59,34 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === "GET" && path === "/api/engine") {
       return json(response, 200, { versions, policyQuery });
+    }
+    if (request.method === "POST" && ["/api/repositories", "/api/review"].includes(path)) {
+      if (request.headers.origin !== `http://${request.headers.host}`) {
+        return json(response, 403, { error: "Open the review form in this browser." });
+      }
+      try {
+        const { repo, left, right, entry, validate, publish } = await requestData(request);
+        const repository = await listRepositoryBranches(repo);
+        if (path === "/api/repositories") return json(response, 200, repository);
+        if (left === right || !repository.branches.includes(left) || !repository.branches.includes(right)) {
+          throw new Error("Choose two different local branches.");
+        }
+        if (![entry, validate, publish].every((value) => typeof value === "string" && value.trim() === value && value.length > 0)) {
+          throw new Error("Enter the entry task and both exact commands.");
+        }
+        if (reviewing) return json(response, 409, { error: "A repository review is already running." });
+        reviewing = true;
+        try {
+          return json(response, 200, await reviewMerge({
+            repo: repository.repo, left: "refs/heads/" + left, right: "refs/heads/" + right, entry, validate, publish, relate,
+          }));
+        } finally {
+          reviewing = false;
+        }
+      } catch (error) {
+        const message = "stderr" in error ? "Git or Relate could not finish this review. Check the selected branches and Taskfile." : error.message;
+        return json(response, 422, { error: message });
+      }
     }
     if (request.method === "POST" && path === "/api/session") {
       if (session?.loading || session?.demo?.busy) {

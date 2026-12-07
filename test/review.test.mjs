@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { reviewMerge } from "../src/review.mjs";
+import { listRepositoryBranches, reviewMerge } from "../src/review.mjs";
 import { command, executable } from "../src/workflow.mjs";
 
 test("review finds a merge-only publication on an independently defined workflow", async (t) => {
@@ -36,7 +36,8 @@ test("review finds a merge-only publication on an independently defined workflow
   const options = { repo, base: "base", left: "cache", right: "export-only", entry: "inventory", validate, publish,
     relate: executable(process.env.RELATE_BIN, "relate") };
   const head = (await git("rev-parse", "HEAD")).stdout;
-  const report = await reviewMerge(options);
+  assert.deepEqual((await listRepositoryBranches(repo)).branches, ["base", "cache", "export-only"]);
+  const report = await reviewMerge({ ...options, base: undefined });
   assert.equal(report.mergeOnly, true);
   assert.deepEqual(Object.values(report.checks).map(({ status }) => status), ["covered", "covered", "covered", "violation"]);
   assert.deepEqual(report.checks.merged.violations[0].trace.map(({ step }) => step), ["inventory", "cached", publish]);

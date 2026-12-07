@@ -7,11 +7,12 @@
   <title>Graph Merge</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.mjs"></script>
+  <script type="module" src="/review.mjs"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="identity"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><strong>Graph Merge</strong><span class="identity-divider"></span><span class="workspace">Report workflow</span></div>
-    <span class="engine" id="engine">Connecting to Relate</span>
+    <div class="top-actions"><a href="#local-review">Review local branches</a><span class="engine" id="engine">Connecting to Relate</span></div>
   </header>
   <main>
     <section class="intro" aria-labelledby="headline">
@@ -55,6 +56,28 @@
           <pre id="query">Loading query…</pre>
         </details>
       </div>
+    </section>
+    <section class="review local-review" id="local-review" aria-labelledby="local-title">
+      <div class="toolbar">
+        <div><h2 id="local-title">Review local branches</h2><p>Check committed Taskfiles in a local Git repository.</p></div>
+      </div>
+      <form id="repo-form" class="review-form">
+        <label>Local repository path <input name="repo" required placeholder="C:\projects\my-workflow" autocomplete="off"></label>
+        <button class="button secondary" type="submit">Load branches</button>
+      </form>
+      <form id="branch-form" class="review-form" hidden>
+        <fieldset class="review-fields">
+          <label>First branch <select name="left" required></select></label>
+          <label>Second branch <select name="right" required></select></label>
+          <label>Entry task <input name="entry" required placeholder="ci-retry"></label>
+          <label>Validation command <input name="validate" required placeholder="node steps.mjs validate"></label>
+          <label>Publish command <input name="publish" required placeholder="node steps.mjs publish"></label>
+          <button class="button primary" type="submit">Review merge</button>
+        </fieldset>
+      </form>
+      <p class="review-message" id="local-message" role="status"></p>
+      <p class="error" id="local-error" role="alert" hidden></p>
+      <div class="review-result" id="local-result" hidden></div>
     </section>
   </main>
   <footer>Local replay using Git, Go Task and Relate <span>Example report data is synthetic.</span></footer>
