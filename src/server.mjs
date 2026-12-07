@@ -16,7 +16,8 @@ const sessions = new Map();
 const maxSessions = 12;
 const maxAge = 30 * 60 * 1000;
 const staticFiles = new Map([
-  ["/", ["index.html", "text/html"]],
+  ["/", ["redpanda.html", "text/html"]],
+  ["/report", ["index.html", "text/html"]],
   ["/app.mjs", ["app.mjs", "text/javascript"]],
   ["/redpanda", ["redpanda.html", "text/html"]],
   ["/redpanda.mjs", ["redpanda.mjs", "text/javascript"]],

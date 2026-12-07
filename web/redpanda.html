@@ -11,7 +11,7 @@
 <body>
   <header class="topbar">
     <div class="identity"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><strong>Graph Merge</strong></div>
-    <nav class="top-actions" aria-label="Demos"><a href="/">Report workflow</a><a href="/#local-review">Review local branches</a></nav>
+    <nav class="top-actions" aria-label="Demos"><a href="/report">Report workflow</a><a href="/report#local-review">Review local branches</a></nav>
   </header>
   <main class="redpanda">
     <section class="intro" aria-labelledby="headline">
@@ -26,10 +26,16 @@
         <div><h2 id="replay-title">Buf formatter replay</h2><p id="replay-status" role="status">Loading upstream CI records…</p></div>
         <div class="controls">
           <button class="button secondary" id="redpanda-reset" hidden>Reset</button>
-          <button class="button primary" id="redpanda-action" disabled>Merge original PRs</button>
+          <button class="button secondary" id="redpanda-action" disabled>Merge original PRs</button>
+          <button class="button primary" id="redpanda-walkthrough" disabled>Play walkthrough</button>
         </div>
       </div>
       <p id="redpanda-error" class="error" role="alert" hidden></p>
+      <ol class="rp-sequence" aria-label="Walkthrough stages">
+        <li aria-current="step">Original CI runs</li>
+        <li>Git merge</li>
+        <li>Upstream fix</li>
+      </ol>
       <div class="rp-flow" id="redpanda-flow" data-phase="branches" aria-busy="true">
         <div class="rp-branches" id="redpanda-branches" aria-label="Original pull requests"></div>
         <div class="rp-join" aria-hidden="true"><i></i><i></i><i></i></div>

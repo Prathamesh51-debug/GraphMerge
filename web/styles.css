@@ -130,10 +130,18 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 .redpanda { margin-bottom: 32px; }
 .redpanda .intro { padding-bottom: 34px; }
 .redpanda .context a { color: var(--quiet); text-underline-offset: 4px; }
+.rp-sequence { display: flex; flex-wrap: wrap; gap: 9px 24px; padding: 12px 20px 0; margin: 0; list-style: none; }
+.rp-sequence li { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 640; color: var(--quiet); }
+.rp-sequence li::before { content: ""; width: 8px; height: 8px; border: 1px solid currentColor; border-radius: 50%; }
+.rp-sequence li[aria-current="step"] { color: var(--blue); }
+.rp-sequence li[aria-current="step"]::before, .rp-sequence li[data-done="true"]::before { background: currentColor; }
+.rp-sequence li[data-done="true"] { color: var(--green); }
 .rp-flow { display: grid; grid-template-columns: minmax(230px, .72fr) 72px minmax(0, 1.3fr); padding: 20px; }
 .rp-branches { display: grid; gap: 12px; }
-.rp-branch { --branch-ink: var(--blue); border: 1px solid var(--line); border-left: 3px solid var(--branch-ink); border-radius: 9px; background: var(--panel); padding: 14px 16px; }
+.rp-branch { --branch-ink: var(--blue); border: 1px solid var(--line); border-left: 3px solid var(--branch-ink); border-radius: 9px; background: var(--panel); padding: 14px 16px; transition: border-color .3s ease, background-color .3s ease; }
 .rp-branch.violet { --branch-ink: var(--violet); }
+.rp-branch[data-spotlight] { border-color: var(--green); background: #23353a; }
+.rp-branch[data-spotlight] .badge { animation: ci-confirmed .65s ease-out both; }
 .rp-branch-meta, .rp-record, .rp-result-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .rp-branch-meta a { color: var(--branch-ink); font-weight: 680; }
 .rp-branch-meta code, .rp-record a { color: var(--quiet); font-size: 12px; }
@@ -144,6 +152,9 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 .rp-join i { position: absolute; display: block; width: 50%; height: 25%; border-color: var(--join-color); border-style: solid; border-width: 1px 1px 0 0; border-radius: 0 13px 0 0; top: 25%; }
 .rp-join i:nth-child(2) { top: 50%; transform: scaleY(-1); }
 .rp-join i:nth-child(3) { width: 50%; height: 1px; left: 50%; top: 50%; border: 0; background: var(--join-color); border-radius: 0; }
+.rp-flow[data-operation="merge"] .rp-join { --join-color: var(--blue); }
+.rp-flow[data-operation="repair"] .rp-join { --join-color: var(--green); }
+.rp-flow[data-operation] .rp-join::after { content: ""; position: absolute; left: 0; top: 50%; width: 7px; height: 7px; border-radius: 50%; background: var(--join-color); box-shadow: 0 0 10px var(--join-color); animation: merge-signal 1.05s ease-in-out infinite; }
 .rp-result { --result-accent: var(--quiet); min-width: 0; min-height: 274px; display: grid; align-content: center; border: 1px solid var(--line); border-radius: 11px; background: #171f31; padding: clamp(15px, 2.4vw, 30px); }
 .rp-result-heading { justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .rp-result h3 { font-size: clamp(20px, 3.1vw, 29px); letter-spacing: -.04em; }
@@ -155,6 +166,8 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 .rp-version span, .rp-version a { color: var(--quiet); font-size: 12px; overflow-wrap: anywhere; }
 .rp-version code { color: var(--violet); font-size: clamp(22px, 4vw, 39px); line-height: 1; letter-spacing: -.07em; }
 .rp-version:last-child code, .rp-compare-mark { color: var(--result-accent); }
+.rp-version.rp-patched { border-color: var(--result-accent); }
+.rp-version .rp-old-pin { color: var(--quiet); font-size: 11px; }
 .rp-compare-mark { justify-self: center; font-size: 24px; }
 .rp-jobs { display: grid; gap: 7px; padding: 0; margin: 14px 0 0; list-style: none; }
 .rp-jobs li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--quiet); }
@@ -164,6 +177,7 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 .rp-flow[data-phase="repaired"] .rp-result { --result-accent: var(--green); border-color: #487365; }
 .rp-flow[data-phase="merged"] .rp-join { --join-color: var(--amber); }
 .rp-flow[data-phase="repaired"] .rp-join { --join-color: var(--green); }
+.rp-flow[data-paused] *, .rp-flow[data-paused] .rp-join::after { animation-play-state: paused !important; }
 .rp-result > :is(.rp-result-heading, .rp-compare, .rp-jobs) { animation: reveal-pins .46s ease-out both; }
 .rp-result > .rp-compare { animation-delay: .09s; }
 .rp-result > .rp-jobs { animation-delay: .17s; }
@@ -171,8 +185,20 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
   from { opacity: .28; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes ci-confirmed {
+  from { box-shadow: 0 0 0 0 #92e0b5a0; }
+  to { box-shadow: 0 0 0 9px #92e0b500; }
+}
+@keyframes merge-signal {
+  0% { left: 0; transform: translate(-50%, -50%); opacity: 0; }
+  18%, 82% { opacity: 1; }
+  100% { left: 100%; transform: translate(-50%, -50%); opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .rp-result > * { animation: none; }
+  .rp-result > :is(.rp-result-heading, .rp-compare, .rp-jobs),
+  .rp-branch[data-spotlight] .badge, .rp-flow[data-operation] .rp-join::after { animation: none; }
+  .rp-flow[data-operation] .rp-join::after { display: none; }
+  .rp-branch { transition: none; }
 }
 
 @media (max-width: 800px) {
@@ -192,7 +218,9 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
   .review-fields { grid-template-columns: 1fr; }
   .review-form { align-items: stretch; flex-direction: column; }
   .rp-flow { grid-template-columns: 1fr; padding: 12px; }
+  .rp-sequence { padding-inline: 12px; }
   .rp-join i { display: none; }
   .rp-join i:nth-child(3) { display: block; width: 1px; height: 100%; top: 0; }
+  .rp-flow[data-operation] .rp-join::after { left: 50%; top: 50%; animation: none; transform: translate(-50%, -50%); }
   .rp-result { min-height: 195px; }
 }

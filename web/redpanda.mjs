@@ -3,10 +3,15 @@ const flow = byId("redpanda-flow");
 const result = byId("redpanda-result");
 const action = byId("redpanda-action");
 const reset = byId("redpanda-reset");
+const walkthrough = byId("redpanda-walkthrough");
+const stages = [...document.querySelectorAll(".rp-sequence li")];
 const evidence = byId("redpanda-evidence");
 const initialResult = result.firstElementChild.cloneNode(true);
 let source;
 let phase = "branches";
+let presenting = false;
+let paused = false;
+let cue;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -45,6 +50,41 @@ function renderBranches() {
   }));
 }
 
+function showStage(active, finished = false) {
+  stages.forEach((stage, index) => {
+    stage.dataset.done = String(finished || index < active);
+    if (index === active) stage.setAttribute("aria-current", "step");
+    else stage.removeAttribute("aria-current");
+  });
+}
+
+function runCue() {
+  if (paused || !cue) return;
+  cue.started = performance.now();
+  cue.timer = setTimeout(() => {
+    const { finish } = cue;
+    cue = undefined;
+    finish();
+  }, cue.remaining);
+}
+
+function waitForCue(ms) {
+  return new Promise((finish) => {
+    cue = { remaining: ms, finish };
+    runCue();
+  });
+}
+
+function togglePause() {
+  paused = !paused;
+  flow.toggleAttribute("data-paused", paused);
+  walkthrough.textContent = paused ? "Resume walkthrough" : "Pause walkthrough";
+  if (paused && cue) {
+    clearTimeout(cue.timer);
+    cue.remaining = Math.max(0, cue.remaining - (performance.now() - cue.started));
+  } else if (!paused) runCue();
+}
+
 function renderReview(report, repaired) {
   const merged = report.checks.merged;
   const current = repaired ? report.repair.check : merged;
@@ -67,10 +107,15 @@ function renderReview(report, repaired) {
   path.setAttribute("aria-label", mismatch ? "differs from" : "matches");
   const actions = element("div", "rp-version");
   const validation = current.pins.find(({ job }) => job === "validate");
+  const previousPin = merged.pins.find(({ job }) => job === "validate").version;
   const actionsVersion = element("code", "", validation.version);
   actions.append(element("span", "", "GitHub Actions"), actionsVersion,
     link(`${source.upstream}/blob/${repaired ? source.fix.commit : source.failure.commit}/${validation.file}#L${validation.line}`,
       `${validation.file}:${validation.line}`));
+  if (repaired) {
+    actions.classList.add("rp-patched");
+    actions.append(element("span", "rp-old-pin", `Previously ${previousPin}`));
+  }
   compare.append(taskfile, path, actions);
   const jobs = element("ul", "rp-jobs");
   for (const pin of current.pins) {
@@ -81,6 +126,7 @@ function renderReview(report, repaired) {
   }
   result.replaceChildren(description, compare, jobs);
   flow.dataset.phase = repaired ? "repaired" : "merged";
+  showStage(repaired ? 2 : 1, repaired);
   evidence.hidden = false;
 
   byId("redpanda-record-links").replaceChildren(
@@ -98,12 +144,16 @@ async function advance() {
   const repair = phase === "merged";
   action.disabled = true;
   reset.disabled = true;
+  if (!presenting) walkthrough.disabled = true;
+  flow.dataset.operation = repair ? "repair" : "merge";
+  showStage(repair ? 2 : 1);
   flow.setAttribute("aria-busy", "true");
   byId("redpanda-error").hidden = true;
   byId("replay-status").textContent = repair ? "Applying the upstream patch and rechecking the pins…"
     : "Loading the pinned revisions and running Git and Relate…";
   try {
     const report = await request(repair ? "/repair" : "/merge", "POST");
+    if (presenting && paused) await waitForCue(0);
     renderReview(report, repair);
     phase = repair ? "repaired" : "merged";
     reset.hidden = false;
@@ -111,13 +161,18 @@ async function advance() {
     action.textContent = "Apply upstream fix";
     byId("replay-status").textContent = repair ? "Every Actions pin now matches the Taskfile."
       : "Git merged cleanly. Relate found conflicting versions.";
+    return true;
   } catch (error) {
     byId("redpanda-error").textContent = error.message;
     byId("redpanda-error").hidden = false;
     byId("replay-status").textContent = "Retry the replay.";
+    showStage(repair ? 1 : 0);
+    return false;
   } finally {
-    action.disabled = false;
-    reset.disabled = false;
+    action.disabled = presenting;
+    reset.disabled = presenting;
+    walkthrough.disabled = false;
+    delete flow.dataset.operation;
     flow.setAttribute("aria-busy", "false");
   }
 }
@@ -125,6 +180,7 @@ async function advance() {
 function restart() {
   phase = "branches";
   flow.dataset.phase = phase;
+  showStage(0);
   result.replaceChildren(initialResult.cloneNode(true));
   evidence.hidden = true;
   byId("redpanda-fix-detail").textContent =
@@ -135,9 +191,43 @@ function restart() {
   action.disabled = false;
   action.hidden = false;
   reset.hidden = true;
+  walkthrough.textContent = "Play walkthrough";
+  walkthrough.disabled = false;
+}
+
+async function playWalkthrough() {
+  restart();
+  presenting = true;
+  walkthrough.textContent = "Pause walkthrough";
+  action.disabled = true;
+  const cards = byId("redpanda-branches").children;
+  try {
+    for (const [index, branch] of source.branches.entries()) {
+      const card = cards[index];
+      card.dataset.spotlight = "true";
+      byId("replay-status").textContent = `PR #${branch.pr} passed Buf CI on GitHub.`;
+      await waitForCue(1350);
+      delete card.dataset.spotlight;
+    }
+    byId("replay-status").textContent = "Both original PRs passed Buf CI.";
+    await waitForCue(850);
+    if (await advance()) {
+      await waitForCue(4200);
+      await advance();
+    }
+  } finally {
+    presenting = false;
+    action.disabled = false;
+    reset.disabled = false;
+    walkthrough.textContent = phase === "repaired" ? "Replay walkthrough" : "Play walkthrough";
+  }
 }
 
 action.addEventListener("click", advance);
+walkthrough.addEventListener("click", () => {
+  if (presenting) togglePause();
+  else void playWalkthrough();
+});
 reset.addEventListener("click", () => {
   restart();
   action.focus();

@@ -1,6 +1,6 @@
 # Graph Merge
 
-Graph Merge shows how two valid Taskfile changes can merge cleanly, pass smoke checks, and publish a report without running validation. Use the local demo to replay the combined workflow and verify a repair.
+Graph Merge reviews changes that pass CI separately and break a workflow when combined. The default demo replays a real Redpanda Console regression and applies the upstream fix.
 
 ## Run locally
 
@@ -21,11 +21,13 @@ Set `GRAPH_MERGE_PORT` if port 4173 is occupied. The server listens on the loopb
 
 ## Replay the Redpanda Console regression
 
-Open [Redpanda replay](http://127.0.0.1:4173/redpanda) to see the passing CI runs for PRs #2512 and #2518. **Merge original PRs** runs Git and Relate against the pinned commits. **Apply upstream fix** applies PR #2529’s workflow patch to the replayed tree and checks the pins again. The demo links to recorded GitHub Actions runs and performs the version check locally.
+The [default demo](http://127.0.0.1:4173) opens the Redpanda replay. **Play walkthrough** brings the two passing CI records into focus, merges the original PRs, and applies PR #2529’s workflow patch to the replayed tree. You can pause the walkthrough or use **Merge original PRs** and **Apply upstream fix** to step through it. The demo links to recorded GitHub Actions runs and performs the two version checks locally.
 
 The first merge fetches the original revisions from GitHub into a temporary bare repository. To replay offline, set `GRAPH_MERGE_REDPANDA_REPO` to the absolute path of a local Git repository containing the original PR heads and fix commit.
 
-## Review the merge
+## Replay the report workflow
+
+Open [Report workflow](http://127.0.0.1:4173/report) for the walkthrough with synthetic report data.
 
 1. **Merge changes** combines the two Git branches and runs the normal and retry smoke checks. The checks pass, but Relate finds a retry route to Publish that omits Validate.
 2. **Try invalid input** runs the merged retry with a negative total. Inspect the published amount and the Taskfile commands from both branches that contributed to the route.
