@@ -4,10 +4,13 @@ import { command } from "./workflow.mjs";
 
 export const policyQuery = `
 MATCH p=(start:Event {kind:'entry'})-[:NEXT*1..32]->(publish:Event {kind:'command', step:'publish'})
-WHERE none(event IN nodes(p) WHERE event.kind = 'command' AND event.step = 'validate' AND NOT event.cacheable)
-RETURN start.run AS run,
+WHERE NOT EXISTS {
+  MATCH (validation:Event {kind:'command', step:'validate', cacheable:false})-[:NEXT*1..32]->(publish)
+}
+RETURN start.run AS run, publish.key AS target,
        [event IN nodes(p) |
-         {step:event.step, kind:event.kind, source:event.source, origin:event.origin, cacheable:event.cacheable}] AS trace
+         {step:event.step, kind:event.kind, source:event.source, origin:event.origin, cacheable:event.cacheable,
+          directory:event.directory}] AS trace
 ORDER BY length(p), run
 `.trim();
 
@@ -38,14 +41,17 @@ export async function inspectRevision(workflow, relate, revision, references, po
   const links = [];
   for (const [run, events] of Object.entries(labeledPaths)) {
     const withEntry = [{ step: run, kind: "entry", source: "", origin: "base" }, ...events];
-    for (const [index, { step, kind, source, origin, cacheable = false }] of withEntry.entries()) {
-      nodes.push({ key: `${run}:${index}`, step, kind, source, origin, run, cacheable });
-      if (index) links.push({ a: `${run}:${index - 1}`, b: `${run}:${index}` });
+    for (const [index, { step, kind, source, origin, cacheable = false, predecessors, directory: cwd = ".",
+      bindings = {}, rendered = step }] of withEntry.entries()) {
+      nodes.push({ key: `${run}:${index}`, step, kind, source, origin, run, cacheable,
+        cwd, bindings: JSON.stringify(bindings), rendered });
+      for (const before of predecessors ?? []) links.push({ a: `${run}:${before + 1}`, b: `${run}:${index}` });
     }
   }
   const loadGraph = `
 UNWIND ${cypherRows(nodes)} AS e
-CREATE (:Event {key:e.key, step:e.step, kind:e.kind, source:e.source, origin:e.origin, run:e.run, cacheable:e.cacheable})
+CREATE (:Event {key:e.key, step:e.step, kind:e.kind, source:e.source, origin:e.origin,
+  run:e.run, cacheable:e.cacheable, directory:e.cwd, bindings:e.bindings, rendered:e.rendered})
 `;
   await command(relate, ["--database", store, loadGraph], directory);
   const loadLinks = `
@@ -58,5 +64,10 @@ CREATE (a)-[:NEXT]->(b)
   const { stdout } = await command(relate, ["--database", store, "--read-only", "--mode", "json", query], directory);
   const violations = JSON.parse(stdout).data;
   if (!Array.isArray(violations)) throw new Error("Relate did not return policy results.");
-  return { paths: labeledPaths, violations, store };
+  const targets = new Set();
+  return { paths: labeledPaths, violations: violations.filter(({ target }) => {
+    if (targets.has(target)) return false;
+    targets.add(target);
+    return true;
+  }), store };
 }

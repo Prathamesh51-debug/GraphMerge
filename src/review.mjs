@@ -65,16 +65,30 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
     const checks = {};
     for (const [name, revision] of Object.entries({ base: baseId, left: leftId, right: rightId, merged: tree })) {
       const result = await inspectRevision(workflow, relate, revision, references, { validate, publish });
-      const commands = result.paths[entry].filter(({ kind }) => kind === "command");
+      const events = result.paths[entry];
+      const commands = events.filter(({ kind }) => kind === "command");
       const publication = commands.filter(({ step }) => step === publish);
-      const uncertain = ({ trace }) => trace.some(({ kind, step, cacheable }) => kind === "command"
-        && (step.includes("{{") || (step === validate && cacheable)));
+      const uncertain = ({ target }) => {
+        const position = Number(target.slice(target.lastIndexOf(":") + 1)) - 1;
+        const pending = [...events[position].predecessors];
+        const visited = new Set();
+        for (const before of pending) {
+          if (before < 0 || visited.has(before)) continue;
+          visited.add(before);
+          const { kind, step, cacheable, predecessors } = events[before];
+          if (kind === "command" && (step.includes("{{") || (step === validate && cacheable))) return true;
+          pending.push(...predecessors);
+        }
+        return false;
+      };
       const definite = result.violations.some((violation) => !uncertain(violation));
       const unknown = result.violations.length || (!publication.length && commands.some(({ step }) => step.includes("{{")));
       checks[name] = {
         status: definite ? "violation" : unknown ? "inconclusive" : publication.length ? "covered" : "publish-unreachable",
         violations: result.violations,
         checkpoints: commands.filter(({ step }) => step === validate || step === publish),
+        calls: events.filter(({ kind }) => kind === "call"),
+        resolvedCommands: commands.filter(({ step, rendered }) => step !== rendered),
       };
     }
     return {

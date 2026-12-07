@@ -76,4 +76,38 @@ tasks:
   await writeFile(join(repo, "Taskfile.yml"), "version: '3'\ntasks: [\n");
   await git("commit", "-am", "Add malformed YAML fixture");
   await assert.rejects(reviewMerge({ ...options, left: "base", right: "malformed" }), /Invalid YAML in Taskfile\.yml/);
+
+  await git("switch", "-c", "parallel", "base");
+  await writeFile(join(repo, "Taskfile.yml"), `version: '3'
+tasks:
+  inventory:
+    dir: reports
+    vars:
+      MODE: fast
+    deps:
+      - task: check
+        vars:
+          MODE:
+            ref: .MODE
+      - compile
+    cmds:
+      - export-inventory
+  check:
+    run: once
+    cmds:
+      - 'echo {{.MODE}}'
+      - check-inventory
+  compile:
+    dir: reports
+    cmd: compile-inventory
+`);
+  await git("commit", "-am", "Join independent checks before export");
+  const parallel = { ...options, left: "base", right: "parallel" };
+  const resultWithDeps = (await reviewMerge(parallel)).checks.merged;
+  assert.equal(resultWithDeps.status, "covered");
+  assert.equal(resultWithDeps.calls[0].bindings.MODE, "fast");
+  assert.deepEqual(resultWithDeps.checkpoints.map(({ directory }) => directory), [".", "reports"]);
+  assert.equal(resultWithDeps.resolvedCommands[0].rendered, "echo fast");
+  const peer = await reviewMerge({ ...parallel, publish: "compile-inventory" });
+  assert.equal(peer.checks.merged.status, "violation", "A sibling dependency cannot validate another sibling");
 });
