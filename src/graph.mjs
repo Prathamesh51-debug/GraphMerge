@@ -28,6 +28,27 @@ function cypherRows(rows) {
     .map(([key, value]) => key + ":" + JSON.stringify(value)).join(",") + "}").join(",") + "]";
 }
 
+export async function findBufMismatches(directory, relate, taskfile, pins) {
+  const workspace = await mkdtemp(join(directory, "buf-pins-"));
+  const store = join(workspace, "case.rl");
+  const rows = pins.map(({ version }, index) => ({
+    index, version: version.replace(/^v/, ""),
+  }));
+  await command(relate, ["--database", store, `
+CREATE (task:BufInstaller {version:${JSON.stringify(taskfile.version.replace(/^v/, ""))}})
+WITH task
+UNWIND ${cypherRows(rows)} AS pin
+CREATE (task)-[:REQUIRES_SAME_BUF_VERSION]->(:BufAction {index:pin.index, version:pin.version})
+`], workspace);
+  const { stdout } = await command(relate, ["--database", store, "--read-only", "--mode", "json", `
+MATCH (task:BufInstaller)-[:REQUIRES_SAME_BUF_VERSION]->(action:BufAction)
+WHERE task.version <> action.version
+RETURN action.index AS index
+ORDER BY action.index
+`], workspace);
+  return JSON.parse(stdout).data.map(({ index }) => ({ taskfile, githubActions: pins[index] }));
+}
+
 function atSources({ declarations }) {
   return new Map(declarations.map((event) => [event.source, event.step]));
 }

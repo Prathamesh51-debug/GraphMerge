@@ -47,7 +47,8 @@ test("review finds a merge-only publication on an independently defined workflow
   await assert.rejects(reviewMerge({ ...options, base: "cache" }), /single Git merge base/);
 
   await git("switch", "-c", "ordinary-yaml", "base");
-  await writeFile(join(repo, "Taskfile.yml"), `version: '3'
+  await git("mv", "Taskfile.yml", "Taskfile.yaml");
+  await writeFile(join(repo, "Taskfile.yaml"), `version: '3'
 env:
   MODE: ci
 tasks:

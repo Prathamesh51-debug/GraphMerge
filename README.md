@@ -42,7 +42,7 @@ Use the command below to compare a common base and two local Git branches. Subst
 npm run review -- ../inventory auto cache export-only inventory "check-inventory" "export-inventory"
 ```
 
-This review reads committed `Taskfile.yml` manifests in standard YAML or JSON. It supports ordered commands and task calls, including calls to internal tasks, parallel `deps`, literal task working directories, flattened local includes, and source/output cache declarations. It records explicitly passed variables, supports simple `ref: .NAME` bindings, and shows substitutions for known variables while matching policy commands against their source text. Complex expressions and dynamic shell variables stay unresolved. A potential violation that depends on template output or cached validation is inconclusive. Conditional task execution and repeated run-once invocations remain outside the model.
+This review reads committed `Taskfile.yml` and `Taskfile.yaml` manifests in standard YAML or JSON. It supports ordered commands and task calls, including calls to internal tasks, parallel `deps`, literal task working directories, flattened local includes, and source/output cache declarations. It records explicitly passed variables, supports simple `ref: .NAME` bindings, and shows substitutions for known variables while matching policy commands against their source text. Complex expressions and dynamic shell variables stay unresolved. A potential violation that depends on template output or cached validation is inconclusive. Conditional task execution and repeated run-once invocations remain outside the model.
 
 Use `auto` to let Git consolidate multiple common ancestors when it calculates the merged tree. Graph Merge reports each real base separately, including when the selected entry task was absent from an older base. You can name the base explicitly when the branches have exactly one merge base.
 
@@ -57,6 +57,14 @@ npm run review -- ../project auto main setup-branch setup-dev --go-archive linux
 ```
 
 This policy traces the entry task to downloads from `go.dev/dl` and checks the archive selected on Linux ARM64 when installation is required. It recognizes direct archive URLs and simple `case "$(uname -m)"` mappings in a guarded Go install block. It reads shell text without running the installer. The review exits with code 1 for an architecture mismatch, 0 for a resolved ARM64 selection, and 2 when the selection is inconclusive, no recognized archive is reachable, or review cannot finish. A finding on an original branch also appears on that branch's result so it can be distinguished from a merge-only violation.
+
+### Buf version review
+
+```sh
+npm run review -- ../project auto ci-pin proto-upgrade --buf-version proto:install-buf .github/workflows/buf.yml
+```
+
+This policy resolves the specified task through local namespaced Taskfile includes and compares its literal `vars.BUF_VERSION` with the `with.version` inputs on direct `bufbuild/buf-action` steps in the specified workflow. The report includes each pin's file, line, and job. An omitted pin is reported as unpinned, and version expressions are inconclusive. Exit code 1 means an explicit pin differs, 0 means every detected pin matches, and 2 means review could not establish a match.
 
 ## Verify
 

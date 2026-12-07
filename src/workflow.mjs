@@ -90,12 +90,13 @@ export async function createWorkflow() {
 }
 
 export async function expandWorkflow(read, {
+  manifestFile = "Taskfile.yml",
   entries = { normal: "ci-normal", retry: "ci-retry" },
   commandLabel = (item) => /^node steps\.mjs (reset|validate|prepare|publish|smoke)$/.exec(item)?.[1],
   staticReview = false,
   allowMissingEntries = false,
 } = {}) {
-  const root = await read("Taskfile.yml");
+  const root = await read(manifestFile);
   const tasks = new Map();
   const metadata = staticReview ? ["env", "vars"] : [];
   const supportedTask = staticReview
@@ -111,9 +112,9 @@ export async function expandWorkflow(read, {
       tasks.set(name, { file, definition });
     }
   }
-  register("Taskfile.yml", root, ["version", "tasks", "includes", ...metadata]);
+  register(manifestFile, root, ["version", "tasks", "includes", ...metadata]);
   for (const spec of Object.values(root.includes ?? {})) {
-    if (Object.keys(spec).length !== 2 || spec.flatten !== true || !/^\.\/[a-z-]+\.yml$/.test(spec.taskfile)) {
+    if (Object.keys(spec).length !== 2 || spec.flatten !== true || !/^\.\/[a-z-]+\.ya?ml$/.test(spec.taskfile)) {
       throw new Error("Cannot analyze this Taskfile include.");
     }
     const file = basename(spec.taskfile);
