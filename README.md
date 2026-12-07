@@ -4,9 +4,10 @@ Graph Merge shows how two valid Taskfile changes can merge cleanly, pass smoke c
 
 ## Run locally
 
-Install [Node.js 24](https://nodejs.org/), [Git](https://git-scm.com/), [Go Task 3.55.0](https://github.com/go-task/task/releases/tag/v3.55.0), and [Relate 1.5.0](https://github.com/relatedb/relate/releases/tag/v1.5.0). The demo uses these tools from your PATH and has no npm dependencies.
+Install [Node.js 24](https://nodejs.org/), [Git](https://git-scm.com/), [Go Task 3.55.0](https://github.com/go-task/task/releases/tag/v3.55.0), and [Relate 1.5.0](https://github.com/relatedb/relate/releases/tag/v1.5.0). The demo uses these tools from your PATH.
 
 ```sh
+npm ci
 npm start
 ```
 
@@ -29,7 +30,7 @@ Set `GRAPH_MERGE_PORT` if port 4173 is occupied. The server listens on the loopb
 
 The Go Task runner executes manifests from a temporary Git repository. Graph Merge expands the fixture's ordered task calls into event nodes with source locations and branch provenance. It stores the events and their `NEXT` relationships in a persistent Relate file. A Cypher path query identifies executable publication traces in the modeled paths that contain no preceding validation event. Task's journal supplies the observed execution and publication results.
 
-The analyzer supports the report example's literal ordered commands and local flattened Taskfile includes. It rejects unsupported commands and manifest fields. The example uses synthetic data and is intended as a merge review demonstration. Broader Task features such as templated conditions and parallel dependencies require additional execution semantics.
+The report example uses synthetic data and illustrates a merge-only failure. The local review below also works on supported external Taskfiles.
 
 ## Review a local merge
 
@@ -41,9 +42,11 @@ Use the command below to compare a common base and two local Git branches. Subst
 npm run review -- ../inventory main cache export-only inventory "check-inventory" "export-inventory"
 ```
 
-This review reads committed `Taskfile.yml` manifests in JSON-compatible YAML. It supports ordered task calls and flattened local includes. It merges the selected revisions in a temporary bare repository and never executes the workflow commands. The JSON output shows the status of the base, each branch and the merge, with Taskfile locations for a missing validation step. A covered route means that the configured validation command precedes publication in the graph. It does not verify the behavior of the validation command or infer side effects inside scripts.
+This review reads committed `Taskfile.yml` manifests in standard YAML or JSON. It supports ordered commands and task calls, flattened local includes, task descriptions, environment and variable declarations, and source/output cache declarations. It treats templated shell commands as opaque. A potential violation that depends on template output or whether validation was cached is inconclusive. Reachable features outside this model, such as parallel dependencies and conditional task execution, stop the review with an error.
 
-The merge exits with code 0 when publication is covered, 1 when validation is missing, and 2 when publication is unreachable or review cannot finish. Set `RELATE_BIN` if Relate is outside PATH.
+The review merges in a temporary bare repository without executing workflow commands. It compares the base, each branch and the merge, and reports Taskfile locations for the selected commands. A covered route establishes that the literal, non-cacheable validation command precedes publication in the modeled sequence. The review does not verify shell behavior or inspect side effects inside scripts.
+
+The merge exits with code 0 when publication is covered, 1 when validation is missing, and 2 when the result is inconclusive, publication is unreachable, or review cannot finish. Set `RELATE_BIN` if Relate is outside PATH.
 
 ## Verify
 

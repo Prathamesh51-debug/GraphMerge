@@ -92,31 +92,37 @@ export async function createWorkflow() {
 export async function expandWorkflow(read, {
   entries = { normal: "ci-normal", retry: "ci-retry" },
   commandLabel = (item) => /^node steps\.mjs (reset|validate|prepare|publish|smoke)$/.exec(item)?.[1],
+  staticReview = false,
 } = {}) {
   const root = await read("Taskfile.yml");
   const tasks = new Map();
+  const metadata = staticReview ? ["env", "vars"] : [];
+  const supportedTask = staticReview
+    ? ["cmds", "desc", "summary", "env", "vars", "sources", "generates"]
+    : ["cmds"];
   function register(file, manifest, permitted) {
-    if (manifest.version !== "3" || !manifest.tasks || Object.keys(manifest).some((key) => !permitted.includes(key))) {
+    if (!manifest || String(manifest.version) !== "3" || !manifest.tasks
+      || Object.keys(manifest).some((key) => !permitted.includes(key))) {
       throw new Error(`Cannot analyze unsupported Taskfile fields in ${file}.`);
     }
     for (const [name, definition] of Object.entries(manifest.tasks)) {
-      if (tasks.has(name) || !Array.isArray(definition.cmds) || Object.keys(definition).length !== 1) {
-        throw new Error(`Cannot analyze task ${name} in ${file}.`);
-      }
-      tasks.set(name, { file, cmds: definition.cmds });
+      if (tasks.has(name)) throw new Error(`Duplicate task ${name} in ${file}.`);
+      tasks.set(name, { file, definition });
     }
   }
-  register("Taskfile.yml", root, ["version", "tasks", "includes"]);
+  register("Taskfile.yml", root, ["version", "tasks", "includes", ...metadata]);
   for (const spec of Object.values(root.includes ?? {})) {
     if (Object.keys(spec).length !== 2 || spec.flatten !== true || !/^\.\/[a-z-]+\.yml$/.test(spec.taskfile)) {
       throw new Error("Cannot analyze this Taskfile include.");
     }
     const file = basename(spec.taskfile);
-    register(file, await read(file), ["version", "tasks"]);
+    register(file, await read(file), ["version", "tasks", ...metadata]);
   }
-  const declared = new Map([...tasks].map(([name, { file, cmds }]) => [
-    name,
-    cmds.map((item, index) => {
+  function eventsFor(name, { file, definition }) {
+    if (!definition || !Array.isArray(definition.cmds) || Object.keys(definition).some((key) => !supportedTask.includes(key))) {
+      throw new Error(`Cannot analyze task ${name} in ${file}.`);
+    }
+    return definition.cmds.map((item, index) => {
       const source = `${file} · ${name} · command ${index + 1}`;
       if (typeof item === "object" && item && Object.keys(item).length === 1 && typeof item.task === "string") {
         return { step: item.task, kind: "call", source, file };
@@ -124,21 +130,31 @@ export async function expandWorkflow(read, {
       const step = typeof item === "string" && commandLabel(item);
       if (!step) throw new Error(`Cannot analyze command in ${source}.`);
       return { step, kind: "command", source, file };
-    }),
-  ]));
-  function expand(name, active, events) {
-    if (active.has(name) || !declared.has(name)) throw new Error(`Cannot expand task ${name}.`);
+    });
+  }
+  const declarations = [];
+  // Index literal declarations even when their tasks are unreachable in this revision.
+  for (const [name, { file, definition }] of tasks) {
+    for (const [index, item] of (Array.isArray(definition?.cmds) ? definition.cmds : []).entries()) {
+      const step = typeof item === "string" ? commandLabel(item) : item?.task;
+      if (step) declarations.push({ step, source: `${file} · ${name} · command ${index + 1}` });
+    }
+  }
+  function expand(name, active, events, inheritedCache = false) {
+    if (active.has(name) || !tasks.has(name)) throw new Error(`Cannot expand task ${name}.`);
     const stack = new Set([...active, name]);
-    for (const event of declared.get(name)) {
+    const task = tasks.get(name);
+    const cacheable = inheritedCache || Boolean(task.definition?.sources || task.definition?.generates);
+    for (const event of eventsFor(name, task)) {
       if (events.length >= 32) throw new Error("Workflow exceeds the supported path bound.");
-      events.push(event);
-      if (event.kind === "call") expand(event.step, stack, events);
+      events.push({ ...event, cacheable });
+      if (event.kind === "call") expand(event.step, stack, events, cacheable);
     }
     return events;
   }
   return {
     paths: Object.fromEntries(Object.entries(entries).map(([run, task]) => [run, expand(task, new Set(), [])])),
-    declarations: [...declared.values()].flat(),
+    declarations,
   };
 }
 

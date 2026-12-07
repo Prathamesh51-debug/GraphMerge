@@ -4,10 +4,10 @@ import { command } from "./workflow.mjs";
 
 export const policyQuery = `
 MATCH p=(start:Event {kind:'entry'})-[:NEXT*1..32]->(publish:Event {kind:'command', step:'publish'})
-WHERE none(event IN nodes(p) WHERE event.kind = 'command' AND event.step = 'validate')
+WHERE none(event IN nodes(p) WHERE event.kind = 'command' AND event.step = 'validate' AND NOT event.cacheable)
 RETURN start.run AS run,
        [event IN nodes(p) |
-         {step:event.step, kind:event.kind, source:event.source, origin:event.origin}] AS trace
+         {step:event.step, kind:event.kind, source:event.source, origin:event.origin, cacheable:event.cacheable}] AS trace
 ORDER BY length(p), run
 `.trim();
 
@@ -38,14 +38,14 @@ export async function inspectRevision(workflow, relate, revision, references, po
   const links = [];
   for (const [run, events] of Object.entries(labeledPaths)) {
     const withEntry = [{ step: run, kind: "entry", source: "", origin: "base" }, ...events];
-    for (const [index, { step, kind, source, origin }] of withEntry.entries()) {
-      nodes.push({ key: `${run}:${index}`, step, kind, source, origin, run });
+    for (const [index, { step, kind, source, origin, cacheable = false }] of withEntry.entries()) {
+      nodes.push({ key: `${run}:${index}`, step, kind, source, origin, run, cacheable });
       if (index) links.push({ a: `${run}:${index - 1}`, b: `${run}:${index}` });
     }
   }
   const loadGraph = `
 UNWIND ${cypherRows(nodes)} AS e
-CREATE (:Event {key:e.key, step:e.step, kind:e.kind, source:e.source, origin:e.origin, run:e.run})
+CREATE (:Event {key:e.key, step:e.step, kind:e.kind, source:e.source, origin:e.origin, run:e.run, cacheable:e.cacheable})
 `;
   await command(relate, ["--database", store, loadGraph], directory);
   const loadLinks = `

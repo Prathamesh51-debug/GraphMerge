@@ -80,12 +80,14 @@ branchForm.addEventListener("submit", async (event) => {
   });
 });
 
-const labels = { covered: "Validation precedes publish", violation: "Missing validation", "publish-unreachable": "No publish path" };
+const labels = { covered: "Validation precedes publish", violation: "Missing validation", "publish-unreachable": "No publish path", inconclusive: "Inconclusive" };
 function render(report, branches) {
   const merged = report.checks.merged;
   const title = report.mergeOnly ? "The merge introduces a path that skips validation"
     : merged.status === "violation" ? "The merged workflow can publish without validation"
-    : merged.status === "covered" ? "Validation precedes publication" : "Publication is unreachable from this entry task";
+    : merged.status === "covered" ? "Validation precedes publication"
+    : merged.status === "inconclusive" ? "Templates or cached validation prevent a definite result"
+    : "Publication is unreachable from this entry task";
   const comparisons = element("div", undefined, "review-comparisons");
   for (const [id, name] of Object.entries({ base: "Merge base", left: branches.left, right: branches.right, merged: "Merged" })) {
     const check = report.checks[id];

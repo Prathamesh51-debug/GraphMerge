@@ -45,4 +45,35 @@ test("review finds a merge-only publication on an independently defined workflow
   assert.equal((await git("status", "--porcelain")).stdout, "");
   assert.equal((await reviewMerge({ ...options, publish: "publish-something-else" })).checks.merged.status, "publish-unreachable");
   await assert.rejects(reviewMerge({ ...options, base: "cache" }), /single Git merge base/);
+
+  await git("switch", "-c", "ordinary-yaml", "base");
+  await writeFile(join(repo, "Taskfile.yml"), `version: '3'
+env:
+  MODE: ci
+tasks:
+  inventory:
+    desc: Export inventory
+    cmds:
+      - task: check
+      - export-inventory
+      - 'echo {{.MODE}}'
+  check:
+    sources: [inventory.csv]
+    generates: [validation.json]
+    cmds:
+      - check-inventory
+  unrelated:
+    deps: [check]
+    cmds:
+      - echo skipped
+`);
+  await git("commit", "-am", "Use standard YAML and source-based caching");
+  const cached = await reviewMerge({ ...options, left: "base", right: "ordinary-yaml" });
+  assert.equal(cached.checks.merged.status, "inconclusive");
+  assert.equal(cached.checks.merged.checkpoints[0].cacheable, true);
+
+  await git("switch", "-c", "malformed", "base");
+  await writeFile(join(repo, "Taskfile.yml"), "version: '3'\ntasks: [\n");
+  await git("commit", "-am", "Add malformed YAML fixture");
+  await assert.rejects(reviewMerge({ ...options, left: "base", right: "malformed" }), /Invalid YAML in Taskfile\.yml/);
 });

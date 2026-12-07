@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseDocument } from "yaml";
 import { inspectRevision } from "./graph.mjs";
 import { command, executable, expandWorkflow } from "./workflow.mjs";
 
@@ -24,6 +25,7 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
     throw new Error("Specify an entry task and distinct, exact validation and publish commands.");
   }
   const directory = await mkdtemp(join(tmpdir(), "graph-merge-review-"));
+  let failed = false;
   try {
     const clone = join(directory, "repository");
     const source = resolve(repo);
@@ -50,33 +52,47 @@ export async function reviewMerge({ repo, base, left, right, entry, validate, pu
     }
     const workflow = { directory, inspect: (revision) => expandWorkflow(async (file) => {
       const { stdout } = await git(clone, "show", `${revision}:${file}`);
-      try {
-        return JSON.parse(stdout);
-      } catch {
-        throw new Error(`Use JSON-compatible YAML in ${file} for this analyzer.`);
-      }
+      const document = parseDocument(stdout);
+      if (document.errors.length) throw new Error(`Invalid YAML in ${file}: ${document.errors[0].message}`);
+      return document.toJS({ maxAliasCount: 20 });
     }, {
       entries: { [entry]: entry },
-      commandLabel: (item) => item.trim() === item && item && !/[\r\n]|\{\{|\}\}/.test(item) ? item : undefined,
+      commandLabel: (item) => item.trim() || undefined,
+      staticReview: true,
     }) };
-    const references = await Promise.all(commits.map(workflow.inspect));
+    const references = [];
+    for (const commit of commits) references.push(await workflow.inspect(commit));
     const checks = {};
     for (const [name, revision] of Object.entries({ base: baseId, left: leftId, right: rightId, merged: tree })) {
       const result = await inspectRevision(workflow, relate, revision, references, { validate, publish });
-      const reachesPublish = result.paths[entry].some((event) => event.kind === "command" && event.step === publish);
+      const commands = result.paths[entry].filter(({ kind }) => kind === "command");
+      const publication = commands.filter(({ step }) => step === publish);
+      const uncertain = ({ trace }) => trace.some(({ kind, step, cacheable }) => kind === "command"
+        && (step.includes("{{") || (step === validate && cacheable)));
+      const definite = result.violations.some((violation) => !uncertain(violation));
+      const unknown = result.violations.length || (!publication.length && commands.some(({ step }) => step.includes("{{")));
       checks[name] = {
-        status: result.violations.length ? "violation" : reachesPublish ? "covered" : "publish-unreachable",
+        status: definite ? "violation" : unknown ? "inconclusive" : publication.length ? "covered" : "publish-unreachable",
         violations: result.violations,
+        checkpoints: commands.filter(({ step }) => step === validate || step === publish),
       };
     }
     return {
       entry, validate, publish,
       mergeOnly: checks.merged.status === "violation"
-        && [checks.base, checks.left, checks.right].every(({ status }) => status !== "violation"),
+        && [checks.base, checks.left, checks.right].every(({ status }) => status === "covered" || status === "publish-unreachable"),
       checks,
     };
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    try {
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+    } catch (cleanupError) {
+      if (!failed) throw cleanupError;
+      process.emitWarning(`The temporary review directory could not be removed: ${cleanupError.code}`);
+    }
   }
 }
 
