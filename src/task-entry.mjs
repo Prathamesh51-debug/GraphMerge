@@ -4,6 +4,7 @@ import { findInternalTaskPaths } from "./graph.mjs";
 const taskLine = /^\s*(?:go\s+tool\s+)?task\s+(['"]?)([\w.-]+)\1\s*(?:#.*)?$/;
 const taskHint = /(?:^|[\s;&|])(?:go\s+tool\s+)?task\s+/;
 const localAction = /^\.\/([\w.-]+(?:\/[\w.-]+)*)\/?$/;
+const localWorkflow = /^\.\/(\.github\/workflows\/[\w.-]+\.ya?ml)$/;
 const atRoot = (cwd) => cwd === undefined || cwd === "." || cwd === "./"
   || (typeof cwd === "string" && /^\$\{\{\s*github\.workspace\s*\}\}$/.test(cwd));
 
@@ -67,12 +68,33 @@ export async function checkTaskEntry({ directory, relate, manifestFile, read, ta
       await scan(action.document.value.runs.steps, action.file, action.document, ["runs", "steps"], use, cwd, [...ancestors, path]);
     }
   }
-  for (const [job, value] of Object.entries(pipeline.value?.jobs ?? {})) {
-    if (typeof value?.uses === "string" && value.uses.startsWith("./")) unknown = true;
-    const root = add({ kind: "job", name: job, file: workflow, line: pipeline.line(["jobs", job]) });
-    await scan(value?.steps, workflow, pipeline, ["jobs", job, "steps"], root,
-      value?.defaults?.run?.["working-directory"] ?? pipeline.value?.defaults?.run?.["working-directory"], []);
+  async function scanJobs(document, file, parent, ancestors) {
+    for (const [job, value] of Object.entries(document.value?.jobs ?? {})) {
+      const pointer = ["jobs", job];
+      const local = typeof value?.uses === "string" && value.uses.startsWith("./");
+      const node = add({
+        kind: parent === undefined ? "job" : "reusable-job", name: job, file,
+        line: document.line(local ? [...pointer, "uses"] : pointer),
+      }, parent);
+      if (local) {
+        const calledFile = localWorkflow.exec(value.uses)?.[1];
+        if (!calledFile || ancestors.includes(calledFile) || ancestors.length >= 8) {
+          unknown = true;
+          continue;
+        }
+        const called = await read(calledFile);
+        if (!called?.value?.jobs) {
+          unknown = true;
+          continue;
+        }
+        await scanJobs(called, calledFile, node, [...ancestors, calledFile]);
+      } else {
+        await scan(value?.steps, file, document, [...pointer, "steps"], node,
+          value?.defaults?.run?.["working-directory"] ?? document.value?.defaults?.run?.["working-directory"], ancestors);
+      }
+    }
   }
+  await scanJobs(pipeline, workflow, undefined, [workflow]);
   if (!calls) return empty(unknown ? "inconclusive" : "entry-unavailable");
   if (!definition) return empty("inconclusive");
   const violations = internal ? await findInternalTaskPaths(directory, relate, nodes, edges) : [];

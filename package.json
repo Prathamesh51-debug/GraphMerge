@@ -9,7 +9,8 @@
   "scripts": {
     "start": "node src/server.mjs",
     "review": "node src/review.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "verify:upstream": "node src/verify-upstream.mjs"
   },
   "dependencies": {
     "yaml": "2.9.1"

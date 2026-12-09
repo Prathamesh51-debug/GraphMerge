@@ -35,7 +35,7 @@ export function formatCandidate(report) {
   const summary = `Graph Merge · ${status} · ${revision}`;
   const annotations = violations.map(({ taskfile, githubActions, trace }) => {
     if (trace) {
-      const { file, line } = trace[1];
+      const { file, line } = trace[trace[1].kind === "reusable-job" ? 0 : 1];
       const path = trace.map((node) => `${node.name} (${node.file}${node.line ? `:${node.line}` : ""})`).join(" → ");
       return `::error file=${escapeProperty(file)}${line ? `,line=${line}` : ""},title=CI calls an internal Taskfile task::${escapeMessage(path)}`;
     }

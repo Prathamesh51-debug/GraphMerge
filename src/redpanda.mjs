@@ -1,8 +1,6 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { isAbsolute } from "node:path";
 import { reviewMerge } from "./review.mjs";
-import { command } from "./workflow.mjs";
+import { fetchUpstreamRepository, removeUpstreamRepository } from "./upstream-repository.mjs";
 
 const upstream = "https://github.com/redpanda-data/console";
 const branches = [
@@ -17,39 +15,32 @@ export const redpandaEvidence = {
   failure: { commit: "1b041b7d750b944250d10bf5896808f05508a04b", run: "28034072486" },
   fix: { pr: 2529, commit: fix },
 };
-const bufVersion = { task: "proto:install-buf", workflow: ".github/workflows/buf.yml" };
+export const redpandaPolicy = { task: "proto:install-buf", workflow: ".github/workflows/buf.yml" };
 let download;
 
-async function fetchOriginalRevisions() {
-  const directory = await mkdtemp(`${tmpdir()}/graph-merge-redpanda-`);
-  const git = (...args) => command("git", args, directory, {
-    timeout: 90_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+export function fetchRedpandaRepository() {
+  return fetchUpstreamRepository({
+    name: "redpanda", url: `${upstream}.git`, depth: 60,
+    revisions: {
+      ...Object.fromEntries(branches.map(({ pr, commit }) => [`pr-${pr}`, commit])),
+      broken: redpandaEvidence.failure.commit, "upstream-fix": fix,
+    },
   });
-  try {
-    await git("init", "--bare");
-    await git("fetch", "--depth=60", "--no-tags", `${upstream}.git`,
-      ...branches.map(({ pr, commit }) => `${commit}:refs/heads/pr-${pr}`),
-      `${fix}:refs/heads/upstream-fix`);
-    await git("symbolic-ref", "HEAD", "refs/heads/pr-2512");
-    return directory;
-  } catch (error) {
-    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
-    throw new Error("Could not fetch the pinned Redpanda revisions from GitHub. Retry or set GRAPH_MERGE_REDPANDA_REPO.");
-  }
 }
 
 export async function replayRedpanda({ relate, applyFix }) {
   const local = process.env.GRAPH_MERGE_REDPANDA_REPO;
   if (local && !isAbsolute(local)) throw new Error("Set GRAPH_MERGE_REDPANDA_REPO to an absolute path.");
-  const repo = local || await (download ??= fetchOriginalRevisions().catch((error) => {
+  const repo = local || await (download ??= fetchRedpandaRepository().catch((error) => {
     download = undefined;
-    throw error;
+    throw new Error("Could not fetch the pinned Redpanda revisions from GitHub. Retry or set GRAPH_MERGE_REDPANDA_REPO.", { cause: error });
   }));
   const [left, right] = branches.map(({ commit }) => commit);
-  return reviewMerge({ repo, left, right, relate, bufVersion, bufVersionRepair: applyFix ? fix : undefined });
+  return reviewMerge({ repo, left, right, relate, bufVersion: redpandaPolicy, bufVersionRepair: applyFix ? fix : undefined });
 }
 
 export async function disposeRedpanda() {
   const directory = await download?.catch(() => undefined);
-  if (directory) await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+  download = undefined;
+  if (directory) await removeUpstreamRepository(directory);
 }

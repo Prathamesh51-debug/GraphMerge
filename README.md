@@ -103,7 +103,7 @@ Use the default checkout associated with the event so the check reads GitHub’s
 
 ### Check a CI task through local composite actions
 
-Set the Action’s `policy` input to `task-entry` and give it the root Taskfile task and workflow path. Graph Merge follows local composite actions from their calling jobs to standalone, literal calls such as `task check-tensorflow`. It reports paths that end at an `internal: true` task, which cannot be invoked directly from the Task CLI. The policy covers root-directory calls. Dynamic shell, local reusable workflows, and external actions are outside this trace. A configured workflow without a resolvable call cannot pass the check.
+Set the Action’s `policy` input to `task-entry` and give it the root Taskfile task and workflow path. Graph Merge follows local reusable workflows and composite actions from their calling jobs to standalone, literal calls such as `task check-tensorflow`. It reports paths that end at an `internal: true` task, which cannot be invoked directly from the Task CLI. The policy covers root-directory calls. Dynamic shell and external actions are outside this trace. A configured workflow without a resolvable call cannot pass the check.
 
 To replay BirdNET-Go [PR #3192](https://github.com/tphakala/birdnet-go/pull/3192) and the [follow-up fix](https://github.com/tphakala/birdnet-go/commit/1147ed54614f9ebcd43fde771f145d80c89b51fd), run from Graph Merge with Relate on PATH:
 
@@ -117,6 +117,14 @@ node src/check.mjs ../birdnet-replay 1147ed54614f9ebcd43fde771f145d80c89b51fd ch
 The PR head exits 1 with the path from `e2e-tests` through `setup-tensorflow` to the internal task. The fixed revision exits 0. The same check gives those results for `.github/workflows/reverse-proxy-test.yml`. This regression was present on the original PR head. Redpanda remains the example of a regression that appears only when two otherwise passing changes are combined.
 
 ## Verify
+
+Run both historical replays with the pinned upstream commits:
+
+```sh
+npm run --silent verify:upstream
+```
+
+The command checks the original Redpanda branches, the candidate merge, the landed revision and the upstream patch. For BirdNET-Go it checks five workflows before the regression, on the PR, after landing, and after the fix. It also checks whether the literal call appears directly in each affected GitHub job, so you can see what checking only the workflow file would miss. These paths describe configuration reachability. They do not establish that all affected jobs ran or failed upstream. The JSON output includes source paths and assertions over the exact expected findings. Set `RELATE_BIN` if Relate is outside PATH. For offline use, set `GRAPH_MERGE_REDPANDA_REPO` and `GRAPH_MERGE_BIRDNET_REPO` to absolute paths containing those commits.
 
 ```sh
 npm test

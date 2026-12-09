@@ -14,11 +14,14 @@ test("trace a CI call through a shared action only when the called task is inter
   const task = "prepare";
   const first = "./.github/actions/prepare";
   const second = "./.github/actions/bootstrap";
+  const reusable = ".github/workflows/shared.yml";
   const docs = new Map([
     [workflow, { jobs: {
       check: { steps: [{ uses: first }] },
       review: { steps: [{ uses: first }] },
+      shared: { uses: "./" + reusable },
     } }],
+    [reusable, { jobs: { nested: { steps: [{ uses: first }] } } }],
     [first.slice(2) + "/action.yml", { runs: { using: "composite", steps: [{ uses: second }] } }],
     [second.slice(2) + "/action.yaml", { runs: { using: "composite", steps: [{ run: "task prepare" }] } }],
   ]);
@@ -33,6 +36,7 @@ test("trace a CI call through a shared action only when the called task is inter
   assert.deepEqual(failed.violations.map(({ trace }) => trace.map(({ name }) => name)), [
     ["check", first, second, "task prepare", "prepare"],
     ["review", first, second, "task prepare", "prepare"],
+    ["shared", "nested", first, second, "task prepare", "prepare"],
   ]);
   definition.internal = false;
   assert.equal((await inspect()).status, "covered");
