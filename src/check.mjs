@@ -46,7 +46,7 @@ export async function checkCandidate({ repo, revision, task, workflow, source, r
     const violations = [];
     for (const file of files) {
       const result = await checkTaskEntry({ ...options, workflow: file, read: readOnce });
-      workflows.push({ file, status: result.status });
+      workflows.push({ file, status: result.status, resolvedCalls: result.resolvedCalls });
       violations.push(...result.violations);
     }
     const statuses = new Set(workflows.map(({ status }) => status));
@@ -143,7 +143,7 @@ export function formatCandidate(report) {
   if (report.workflows) {
     const unresolved = report.workflows.filter(({ status }) => status === "inconclusive").map(({ file }) => file);
     const detail = unresolved.length ? ` Unresolved workflows: ${unresolved.join(", ")}.` : "";
-    const matched = report.workflows.filter(({ status }) => status === "covered" || status === "violation").length;
+    const matched = report.workflows.filter(({ resolvedCalls }) => resolvedCalls > 0).length;
     scan = { total: report.workflows.length, matched, unresolved };
     annotations.push(`::notice title=Workflow scan::${escapeMessage(`Scanned ${scan.total} workflows and resolved task calls in ${matched}.${detail}`)}`);
   }

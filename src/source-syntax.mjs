@@ -4,9 +4,34 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { LineCounter, parseDocument } from "yaml";
+import ts from "typescript";
 import { readGitText } from "./git-yaml.mjs";
 import { traceSyntaxReview } from "./graph.mjs";
 import { command, executable } from "./workflow.mjs";
+
+function typescriptDiagnostic(text) {
+  const path = "/candidate.mts";
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  const options = { noResolve: true, noLib: true, types: [], experimentalDecorators: true };
+  const program = ts.createProgram([path], options, {
+    getSourceFile: (file) => file === path ? source : undefined,
+    getDefaultLibFileName: () => "",
+    writeFile: () => {},
+    getCurrentDirectory: () => "/",
+    getCanonicalFileName: (file) => file,
+    useCaseSensitiveFileNames: () => true,
+    getNewLine: () => "\n",
+    fileExists: (file) => file === path,
+    readFile: (file) => file === path ? text : undefined,
+  });
+  // Restrict the binder check to local declaration collisions. No imports or project type checks.
+  const collisionCodes = new Set([2300, 2393, 2440, 2451]);
+  const diagnostic = program.getSyntacticDiagnostics(source)[0]
+    ?? program.getSemanticDiagnostics(source).find(({ code }) => collisionCodes.has(code));
+  if (!diagnostic) return undefined;
+  return { line: source.getLineAndCharacterOfPosition(diagnostic.start ?? 0).line + 1,
+    message: ts.flattenDiagnosticMessageText(diagnostic.messageText, " ") };
+}
 
 async function inspectSyntax({ directory, role, revision, source, text }) {
   const result = { role, revision, status: "covered", line: 0, message: "" };
@@ -16,6 +41,11 @@ async function inspectSyntax({ directory, role, revision, source, text }) {
     try {
       javascript = stripTypeScriptTypes(text, { mode: "strip" });
     } catch (error) {
+      if (error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" || error.code === "ERR_INVALID_TYPESCRIPT_SYNTAX") {
+        const diagnostic = typescriptDiagnostic(text);
+        if (diagnostic) return { ...result, status: "violation", ...diagnostic };
+        if (error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX") return result;
+      }
       return { ...result, status: "inconclusive", message: error.code ?? "TypeScript stripping failed" };
     }
   }

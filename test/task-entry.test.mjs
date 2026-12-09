@@ -45,6 +45,11 @@ test("trace a CI call through a shared action only when the called task is inter
   const unknown = await inspect();
   assert.equal(unknown.status, "inconclusive");
   assert.deepEqual(unknown.violations, []);
+  definition.internal = false;
+  const publicTask = await inspect();
+  assert.equal(publicTask.status, "covered");
+  assert.equal(publicTask.resolvedCalls, 0);
+  definition.internal = true;
 
   docs.set(workflow, { jobs: { matrix: {
     strategy: { matrix: { include: [{ target: "prepare" }, { target: "test" }] } },

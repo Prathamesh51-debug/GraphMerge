@@ -25,7 +25,7 @@ function taskCommands(script, matrix) {
 }
 
 export async function checkTaskEntry({ directory, relate, manifestFile, read, task, workflow }) {
-  const empty = (status) => ({ status, violations: [] });
+  const empty = (status) => ({ status, violations: [], resolvedCalls: 0 });
   if (!manifestFile) return empty("entry-unavailable");
   const manifest = await read(manifestFile);
   const tasks = manifest.value?.tasks ?? {};
@@ -34,6 +34,8 @@ export async function checkTaskEntry({ directory, relate, manifestFile, read, ta
   if (!pipeline) return empty("entry-unavailable");
   if (definition?.internal !== undefined && typeof definition.internal !== "boolean") return empty("inconclusive");
   const internal = definition?.internal === true;
+  const publicTask = definition && typeof definition === "object" && !Array.isArray(definition)
+    && !Object.hasOwn(definition, "<<") && !internal;
   const nodes = [];
   const edges = [];
   const documents = new Map();
@@ -115,8 +117,9 @@ export async function checkTaskEntry({ directory, relate, manifestFile, read, ta
     }
   }
   await scanJobs(pipeline, workflow, undefined, [workflow]);
+  if (publicTask && (calls || unknown)) return { status: "covered", violations: [], resolvedCalls: calls };
   if (!calls) return empty(unknown ? "inconclusive" : "entry-unavailable");
   if (!definition) return empty("inconclusive");
   const violations = internal ? await findInternalTaskPaths(directory, relate, nodes, edges) : [];
-  return { status: violations.length ? "violation" : unknown ? "inconclusive" : "covered", violations };
+  return { status: violations.length ? "violation" : unknown ? "inconclusive" : "covered", violations, resolvedCalls: calls };
 }

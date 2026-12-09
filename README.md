@@ -119,7 +119,7 @@ Use the default checkout associated with the event so the check reads GitHub’s
 
 Open the [BirdNET-Go browser replay](http://127.0.0.1:4173/birdnet), inspect the original PR, select a workflow and follow the source links. In **Go tests**, select the `golangci` path to see the extra hop through the reusable lint workflow. **Check upstream fix** repeats the same analysis on the maintainer’s fixed commit.
 
-Set the Action’s `policy` input to `task-entry` and give it the root Taskfile task. Omit `workflow` to scan every committed Actions workflow, or set it to one workflow path. Graph Merge follows local reusable workflows and composite actions to standalone calls such as `task check-tensorflow` from the repository root. It resolves simple task names from literal, include-only job matrices. A path ending at an `internal: true` task is a violation. Dynamic shell and external actions are outside this trace. The check exits 2 if it finds no matching calls or if it cannot resolve a possible call.
+Set the Action’s `policy` input to `task-entry` and give it the root Taskfile task. Omit `workflow` to scan every committed Actions workflow, or set it to one workflow path. Graph Merge follows local reusable workflows and composite actions to standalone calls such as `task check-tensorflow` from the repository root. It resolves simple task names from literal, include-only job matrices. A path ending at an `internal: true` task is a violation. A definitively public root task clears this policy even when some possible calls cannot be traced. The report counts only resolved calls in its workflow coverage. Dynamic shell and external actions are outside this trace.
 
 To replay BirdNET-Go [PR #3192](https://github.com/tphakala/birdnet-go/pull/3192) and the [follow-up fix](https://github.com/tphakala/birdnet-go/commit/1147ed54614f9ebcd43fde771f145d80c89b51fd), run from Graph Merge with Relate on PATH:
 
@@ -191,7 +191,7 @@ To run the same comparison on another committed ECMAScript module:
 npm run review:syntax -- REPO LEFT_SHA RIGHT_SHA CANDIDATE_SHA SOURCE_FILE [WORKFLOW_FILE] [FIX_SHA]
 ```
 
-Use full Git object IDs and a repository-relative `.mjs`, `.ts`, or `.mts` path. The candidate may be a commit or a Git tree. The check accepts TypeScript syntax Node.js can strip. It exits 1 for a syntax failure and 2 when it cannot verify the candidate. The optional workflow analysis recognizes the specific queue guard pattern above, with a dependency, an aggregate running `always()`, a status read and failure step disabled for `merge_group`, and an unconditional success within that event. For offline Oppia verification, set `GRAPH_MERGE_OPPIA_REPO` to an absolute repository path.
+Use full Git object IDs and a repository-relative `.mjs`, `.ts`, or `.mts` path. The candidate may be a commit or a Git tree. The check uses Node’s module parser and falls back to the pinned TypeScript compiler for syntax that needs TypeScript parsing, including enums and parameter properties. The fallback checks module syntax and local declaration collisions without loading imports or type-checking the project. It exits 1 for a syntax failure and 2 when it cannot verify the candidate. The optional workflow analysis recognizes the specific queue guard pattern above, with a dependency, an aggregate running `always()`, a status read and failure step disabled for `merge_group`, and an unconditional success within that event. For offline Oppia verification, set `GRAPH_MERGE_OPPIA_REPO` to an absolute repository path.
 
 ```sh
 npm test
