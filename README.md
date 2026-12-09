@@ -25,6 +25,8 @@ The [default demo](http://127.0.0.1:4173) opens the Redpanda replay. **Play walk
 
 The first merge fetches the original revisions from GitHub into a temporary bare repository. To replay offline, set `GRAPH_MERGE_REDPANDA_REPO` to the absolute path of a local Git repository containing the original PR heads and fix commit.
 
+The mismatch links each pin and the Taskfile version to its original PR head. The downstream path links to the registry job’s `needs` declaration in the historical landed workflow. The replay shows its Git tree ID so you can distinguish the reconstructed merge from the historical commit.
+
 ## Replay the report workflow
 
 Open [Report workflow](http://127.0.0.1:4173/report) for the walkthrough with synthetic report data.

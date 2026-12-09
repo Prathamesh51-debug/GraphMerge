@@ -33,6 +33,9 @@ async function verifyRedpanda(repo) {
   assert.equal(report.mergeOnly, true);
   assert.deepEqual(report.checks.merged.violations.map(({ githubActions }) => githubActions.job), impactedJobs);
   assert.deepEqual(report.checks.merged.impact, dependency);
+  assert.deepEqual(report.checks.merged.impactSources, [
+    { file: redpandaPolicy.workflow, line: 65, from: "validate", to: "push-to-registry" },
+  ]);
   assert.equal(report.repair.check.status, "covered");
   assert.deepEqual(report.repair.check.violations, []);
 
@@ -40,6 +43,7 @@ async function verifyRedpanda(repo) {
     .map((revision) => checkCandidate({ repo, revision, relate, ...redpandaPolicy })));
   assert.deepEqual(landed.violations, report.checks.merged.violations);
   assert.deepEqual(landed.impact, dependency);
+  assert.deepEqual(landed.impactSources, report.checks.merged.impactSources);
   assert.equal(upstreamFix.status, "covered");
   return {
     pullRequests: redpandaEvidence.branches,

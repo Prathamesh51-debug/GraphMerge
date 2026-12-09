@@ -28,6 +28,11 @@ function link(url, text) {
   return node;
 }
 
+function sourceLine(commit, { file, line }, label = file) {
+  return link(`${source.upstream}/blob/${commit}/${file}${line ? `#L${line}` : ""}`,
+    line ? `${label}:${line}` : label);
+}
+
 async function request(path, method = "GET") {
   const response = await fetch("/api/redpanda" + path, { method });
   const data = await response.json();
@@ -92,6 +97,8 @@ function renderReview(report, repaired) {
     throw new Error("The Redpanda version check returned an unexpected result.");
   }
   const mismatch = current.violations.length > 0;
+  const [pinBranch, installerBranch] = source.branches;
+  const pinRevision = repaired ? source.fix.commit : pinBranch.commit;
   const compare = element("div", "rp-compare");
   const description = element("div", "rp-result-heading");
   const title = element("h3", "", mismatch ? "Buf version mismatch" : "Buf versions match");
@@ -101,8 +108,8 @@ function renderReview(report, repaired) {
     mismatch && report.mergeOnly ? "Merge-only finding" : repaired ? "Patch applied" : "Merged"));
   const taskfile = element("div", "rp-version");
   taskfile.append(element("span", "", "Taskfile installer"), element("code", "", current.taskfile.version),
-    link(`${source.upstream}/blob/${source.failure.commit}/${current.taskfile.file}#L${current.taskfile.line}`,
-      `${current.taskfile.file}:${current.taskfile.line}`));
+    sourceLine(installerBranch.commit, report.checks.right.taskfile),
+    element("span", "rp-origin violet", `PR #${installerBranch.pr}`));
   const path = element("span", "rp-compare-mark", mismatch ? "≠" : "=");
   path.setAttribute("aria-label", mismatch ? "differs from" : "matches");
   const actions = element("div", "rp-version");
@@ -110,8 +117,8 @@ function renderReview(report, repaired) {
   const previousPin = merged.pins.find(({ job }) => job === "validate").version;
   const actionsVersion = element("code", "", validation.version);
   actions.append(element("span", "", "GitHub Actions"), actionsVersion,
-    link(`${source.upstream}/blob/${repaired ? source.fix.commit : source.failure.commit}/${validation.file}#L${validation.line}`,
-      `${validation.file}:${validation.line}`));
+    element("span", "", `${current.pins.length} job pins`),
+    element("span", "rp-origin blue", `PR #${repaired ? source.fix.pr : pinBranch.pr}`));
   if (repaired) {
     actions.classList.add("rp-patched");
     actions.append(element("span", "rp-old-pin", `Previously ${previousPin}`));
@@ -119,21 +126,28 @@ function renderReview(report, repaired) {
   compare.append(taskfile, path, actions);
   const jobs = element("ul", "rp-jobs");
   for (const pin of current.pins) {
-    const job = element("li", "", pin.job);
-    job.append(element("code", "", pin.version));
+    const job = element("li", "");
+    const location = repaired ? pin : report.checks.left.pins.find(({ job, step }) => job === pin.job && step === pin.step);
+    job.append(sourceLine(pinRevision, location, pin.job), element("code", "", pin.version));
     if (pin.job === "validate") job.append(element("span", "", "Formatter check"));
     jobs.append(job);
   }
   result.replaceChildren(description, compare, jobs);
   if (current.impact?.length) {
     const paths = element("div", "rp-impact");
-    paths.append(element("strong", "", "Downstream dependencies"));
-    for (const jobs of current.impact) paths.append(element("code", "", jobs.join(" → ")));
+    paths.append(element("strong", "", "Relate traced a downstream dependency"));
+    for (const edge of current.impactSources) {
+      const trace = element("div", "rp-impact-path");
+      trace.append(element("code", "", edge.from), element("span", "rp-impact-arrow", "→"),
+        element("code", "", edge.to), sourceLine(source.failure.commit, edge, "needs"));
+      paths.append(trace);
+    }
     result.append(paths);
   }
   flow.dataset.phase = repaired ? "repaired" : "merged";
   showStage(repaired ? 2 : 1, repaired);
   evidence.hidden = false;
+  byId("redpanda-tree").textContent = (repaired ? report.repair.tree : report.mergedTree);
 
   byId("redpanda-record-links").replaceChildren(
     link(`${source.upstream}/actions/runs/${source.failure.run}`, "Failed run on master ↗"),
@@ -166,7 +180,7 @@ async function advance() {
     action.hidden = repair;
     action.textContent = "Apply upstream fix";
     byId("replay-status").textContent = repair ? "Every Actions pin now matches the Taskfile."
-      : "Git merged cleanly. Relate found conflicting versions.";
+      : "Git merged cleanly. Relate found three conflicting Buf pins.";
     return true;
   } catch (error) {
     byId("redpanda-error").textContent = error.message;

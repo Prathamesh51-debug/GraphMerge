@@ -51,8 +51,20 @@ export async function checkBufVersion({ manifestFile, read, task, workflow, dire
   const explicit = pins.filter(({ version }) => literalVersion(version));
   const { violations, impact } = explicit.length ? await findBufMismatches(directory, relate, taskfile, explicit, jobs)
     : { violations: [], impact: [] };
+  const impactSources = new Map();
+  for (const path of impact) {
+    for (let index = 1; index < path.length; index += 1) {
+      const from = path[index - 1];
+      const to = path[index];
+      const needs = jobs[to].needs;
+      const field = ["jobs", to, "needs"];
+      if (Array.isArray(needs)) field.push(needs.indexOf(from));
+      const line = workflowDocument.line(field) ?? workflowDocument.line(["jobs", to, "needs"]);
+      impactSources.set(JSON.stringify([from, to]), { file: workflow, line, from, to });
+    }
+  }
   const status = violations.length ? "violation"
     : pins.some(({ version }) => version !== undefined && !literalVersion(version)) ? "inconclusive"
       : explicit.length === pins.length ? "covered" : "unpinned";
-  return { status, taskfile, pins, violations, impact };
+  return { status, taskfile, pins, violations, impact, impactSources: [...impactSources.values()] };
 }

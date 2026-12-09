@@ -46,6 +46,10 @@ test("review compares the Buf action pin with a Taskfile.yaml include in each re
     githubActions: { file: workflow, line: 7, job: "check", step: 1, version: "1.2.3" },
   }]);
   assert.deepEqual(report.checks.merged.impact, [["check", "publish"], ["check", "publish", "notify"]]);
+  assert.deepEqual(report.checks.merged.impactSources, [
+    { file: workflow, line: 9, from: "check", to: "publish" },
+    { file: workflow, line: 11, from: "publish", to: "notify" },
+  ]);
   const candidate = async (revision) => checkCandidate({
     repo, revision, task: options.bufVersion.task, workflow, relate: options.relate,
   });

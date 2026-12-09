@@ -183,6 +183,8 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 .rp-compare { display: grid; grid-template-columns: minmax(0, 1fr) 35px minmax(0, 1fr); align-items: center; }
 .rp-version { min-width: 0; padding: 12px; display: grid; gap: 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
 .rp-version span, .rp-version a { color: var(--quiet); font-size: 12px; overflow-wrap: anywhere; }
+.rp-version .rp-origin { color: var(--blue); font-weight: 650; }
+.rp-version .rp-origin.violet { color: var(--violet); }
 .rp-version code { color: var(--violet); font-size: clamp(22px, 4vw, 39px); line-height: 1; letter-spacing: -.07em; }
 .rp-version:last-child code, .rp-compare-mark { color: var(--result-accent); }
 .rp-version.rp-patched { border-color: var(--result-accent); }
@@ -190,10 +192,14 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 .rp-compare-mark { justify-self: center; font-size: 24px; }
 .rp-jobs { display: grid; gap: 7px; padding: 0; margin: 14px 0 0; list-style: none; }
 .rp-jobs li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--quiet); }
+.rp-jobs a, .rp-impact a { color: var(--quiet); text-underline-offset: 3px; }
 .rp-jobs code { color: var(--result-accent); }
 .rp-jobs li span { color: var(--ink); margin-left: auto; }
 .rp-impact { display: grid; gap: 6px; margin-top: 13px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; }
 .rp-impact code { color: var(--result-accent); overflow-wrap: anywhere; }
+.rp-impact-path { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 9px; }
+.rp-impact-arrow { color: var(--result-accent); animation: reveal-dependency .55s .35s ease-out both; }
+.rp-tree { overflow-wrap: anywhere; }
 .rp-flow[data-phase="merged"] .rp-result { --result-accent: var(--amber); border-color: #74604c; }
 .rp-flow[data-phase="repaired"] .rp-result { --result-accent: var(--green); border-color: #487365; }
 .rp-flow[data-phase="merged"] .rp-join { --join-color: var(--amber); }
@@ -206,6 +212,10 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
   from { opacity: .28; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes reveal-dependency {
+  from { opacity: 0; transform: translateX(-5px); }
+  to { opacity: 1; transform: translateX(0); }
+}
 @keyframes ci-confirmed {
   from { box-shadow: 0 0 0 0 #92e0b5a0; }
   to { box-shadow: 0 0 0 9px #92e0b500; }
@@ -217,7 +227,7 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 }
 @media (prefers-reduced-motion: reduce) {
   .rp-result > :is(.rp-result-heading, .rp-compare, .rp-jobs),
-  .rp-branch[data-spotlight] .badge, .rp-flow[data-operation] .rp-join::after { animation: none; }
+  .rp-branch[data-spotlight] .badge, .rp-flow[data-operation] .rp-join::after, .rp-impact-arrow { animation: none; }
   .rp-flow[data-operation] .rp-join::after { display: none; }
   .rp-branch { transition: none; }
   .bn-trace li { animation: none; }
