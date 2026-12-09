@@ -120,6 +120,16 @@ The PR head exits 1 with the path from `e2e-tests` through `setup-tensorflow` to
 
 ## Verify
 
+The **Verify merge check** workflow tests the composite Action's review step against Redpanda's original PR heads, their reconstructed Git merge tree, the landed commit and the upstream fix. It checks the three file annotations, the downstream dependency notice and the policy exit codes. One original PR passed upstream CI without a Buf pin, so Graph Merge returns 2 for that head. The combined tree returns 1 for an explicit mismatch, and the upstream fix returns 0.
+
+Run the same verification locally with Node.js, Git, Relate and Bash:
+
+```sh
+npm run --silent verify:action
+```
+
+Set `GRAPH_MERGE_BASH` if Bash is outside PATH or PATH points to WSL instead of Git Bash on Windows. As with the upstream replay, you can supply a local repository and Relate binary with `GRAPH_MERGE_REDPANDA_REPO` and `RELATE_BIN`.
+
 Run both historical replays with the pinned upstream commits:
 
 ```sh

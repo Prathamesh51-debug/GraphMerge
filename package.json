@@ -10,7 +10,8 @@
     "start": "node src/server.mjs",
     "review": "node src/review.mjs",
     "test": "node --test",
-    "verify:upstream": "node src/verify-upstream.mjs"
+    "verify:upstream": "node src/verify-upstream.mjs",
+    "verify:action": "node scripts/verify-action.mjs"
   },
   "dependencies": {
     "yaml": "2.9.1"
