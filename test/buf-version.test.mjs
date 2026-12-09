@@ -89,9 +89,11 @@ test("candidate annotations escape values from workflow job names", () => {
     status: "violation",
     violations: [{
       taskfile: { file: "Taskfile.yml", line: 6, task: "install-buf", version: "1.71.0" },
-      githubActions: { file: ".github/workflows/buf.yml", line: 7, job: "check\n%example", version: "1.65.0" },
+      githubActions: { file: ".github/workflows/buf.yml", line: 7, job: "check\n%example|<label>", version: "1.65.0" },
     }],
   });
   assert.match(result.annotations[0], /check%0A%25example/);
   assert.doesNotMatch(result.annotations[0], /\n/);
+  assert.match(result.markdown, /check&#9166;%example&#124;&#60;label&#62;/);
+  assert.match(result.markdown, /\.github\/workflows\/buf\.yml:7/);
 });

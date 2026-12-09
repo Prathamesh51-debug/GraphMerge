@@ -105,7 +105,7 @@ jobs:
           workflow: .github/workflows/buf.yml
 ```
 
-Use the default checkout associated with the event so the check reads GitHub’s candidate SHA. The Action reads committed YAML without executing the candidate’s Taskfile, reports explicit mismatches as file annotations, and fails the check when pins are missing or cannot be evaluated. Relate also traces declared `needs` relationships from each mismatched job to jobs that depend on it. These paths describe workflow dependencies, which can be subject to runtime conditions. The Action installs the checksum-pinned Relate 1.5.0 release on Linux x64. Configure the job as a required check in GitHub to enforce it.
+Use the default checkout associated with the event so the check reads GitHub’s candidate SHA. The Action reads committed YAML without executing the candidate’s Taskfile. It reports mismatches as file annotations and lists the conflicting source locations and downstream paths in the job summary. It fails the check when pins are missing or cannot be evaluated. Relate traces declared `needs` relationships, which can be subject to runtime conditions. The Action installs the checksum-pinned Relate 1.5.0 release on Linux x64. Configure the job as a required check in GitHub to enforce it.
 
 ### Check a CI task through local composite actions
 
@@ -126,7 +126,7 @@ The whole-repository check scans 19 workflows. The PR head exits 1 with seven pa
 
 ## Verify
 
-The **Verify merge check** workflow tests the composite Action's review step against Redpanda's original PR heads, their reconstructed Git merge tree, the landed commit and the upstream fix. It checks the three file annotations, the downstream dependency notice and the policy exit codes. One original PR passed upstream CI without a Buf pin, so Graph Merge returns 2 for that head. The combined tree returns 1 for an explicit mismatch, and the upstream fix returns 0.
+The **Verify merge check** workflow tests the composite Action’s review step against both upstream cases. For Redpanda it verifies the original PRs, reconstructed merge, landed commit and upstream fix. One original PR passed upstream CI without a Buf pin, so Graph Merge returns 2 for that head. The combined tree returns 1 and reports three mismatches, and the fix returns 0. For BirdNET-Go it verifies the seven path annotations, the 19-workflow count and exit 0 on the upstream fix. Both replays check the job summary as well as the exit code.
 
 Run the same verification locally with Node.js, Git, Relate and Bash:
 
@@ -134,7 +134,7 @@ Run the same verification locally with Node.js, Git, Relate and Bash:
 npm run --silent verify:action
 ```
 
-Set `GRAPH_MERGE_BASH` if Bash is outside PATH or PATH points to WSL instead of Git Bash on Windows. As with the upstream replay, you can supply a local repository and Relate binary with `GRAPH_MERGE_REDPANDA_REPO` and `RELATE_BIN`.
+Set `GRAPH_MERGE_BASH` if Bash is outside PATH or PATH points to WSL instead of Git Bash on Windows. To use existing Git repositories or a local Relate binary, set `GRAPH_MERGE_REDPANDA_REPO`, `GRAPH_MERGE_BIRDNET_REPO`, or `RELATE_BIN` as appropriate.
 
 ### Replay the formatter itself
 

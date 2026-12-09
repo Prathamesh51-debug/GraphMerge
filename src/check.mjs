@@ -54,6 +54,47 @@ export async function checkCandidate({ repo, revision, task, workflow, relate, p
 const escapeMessage = (value) => String(value).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
 const escapeProperty = (value) => escapeMessage(value).replaceAll(":", "%3A").replaceAll(",", "%2C");
 
+const reportCode = (value) => `<code>${String(value).replace(/\r\n?|\n/g, "⏎")
+  .replace(/[^a-zA-Z0-9./: %+\-]/gu, (character) => `&#${character.codePointAt(0)};`)}</code>`;
+const reportLocation = ({ file, line }) => reportCode(line ? `${file}:${line}` : file);
+
+function checkMarkdown(report, heading, scan) {
+  const { policy, status, violations, impact = [] } = report;
+  const markdown = [`### ${heading}`, ""];
+  if (scan) {
+    markdown.push(`Scanned **${scan.total}** workflows. Resolved task calls in **${scan.matched}**.`, "");
+    if (scan.unresolved.length) {
+      markdown.push("Unresolved workflows", "", ...scan.unresolved.slice(0, 30).map((file) => `- ${reportCode(file)}`), "");
+      if (scan.unresolved.length > 30) markdown.push(`${scan.unresolved.length - 30} more unresolved workflows appear in the check log.`, "");
+    }
+  }
+  const findings = violations.slice(0, 30);
+  if (findings[0]?.trace) {
+    markdown.push("**Paths to the internal Taskfile task**", "");
+    for (const { trace } of findings) {
+      markdown.push(`- ${trace.map((node) => `${reportCode(node.name)} (${reportLocation(node)})`).join(" → ")}`);
+    }
+    markdown.push("");
+  } else if (findings.length) {
+    markdown.push("| Job | GitHub Actions pin | Taskfile version |", "| --- | --- | --- |");
+    for (const { taskfile, githubActions } of findings) {
+      markdown.push(`| ${reportCode(githubActions.job)} | ${reportCode(githubActions.version)} at ${reportLocation(githubActions)} | ${reportCode(taskfile.version)} at ${reportLocation(taskfile)} |`);
+    }
+    markdown.push("");
+  } else {
+    const detail = status === "covered" ? (policy === "buf-version" ? "All detected Buf pins match the Taskfile." : "The resolved task calls are valid.")
+      : status === "unpinned" ? "A Buf action has no explicit version pin. The check requires a matching pin."
+        : "Graph Merge could not verify this candidate within the supported policy.";
+    markdown.push(detail, "");
+  }
+  if (violations.length > findings.length) markdown.push(`${violations.length - findings.length} more findings appear in the check log.`, "");
+  if (impact.length) {
+    markdown.push("**Downstream job dependencies**", "",
+      ...impact.map((path) => `- ${path.map(reportCode).join(" → ")}`), "");
+  }
+  return markdown.join("\n");
+}
+
 export function formatCandidate(report) {
   const { revision, status, violations } = report;
   const summary = `Graph Merge · ${status} · ${revision}`;
@@ -75,13 +116,16 @@ export function formatCandidate(report) {
   for (const jobs of report.impact ?? []) {
     annotations.push(`::notice title=Downstream job dependency::${escapeMessage(jobs.join(" → "))}`);
   }
+  let scan;
   if (report.workflows) {
     const unresolved = report.workflows.filter(({ status }) => status === "inconclusive").map(({ file }) => file);
     const detail = unresolved.length ? ` Unresolved workflows: ${unresolved.join(", ")}.` : "";
     const matched = report.workflows.filter(({ status }) => status === "covered" || status === "violation").length;
-    annotations.push(`::notice title=Workflow scan::${escapeMessage(`Scanned ${report.workflows.length} workflows and resolved task calls in ${matched}.${detail}`)}`);
+    scan = { total: report.workflows.length, matched, unresolved };
+    annotations.push(`::notice title=Workflow scan::${escapeMessage(`Scanned ${scan.total} workflows and resolved task calls in ${matched}.${detail}`)}`);
   }
-  return { summary, annotations, exitCode: status === "covered" ? 0 : status === "violation" ? 1 : 2 };
+  return { summary, annotations, markdown: checkMarkdown(report, summary, scan),
+    exitCode: status === "covered" ? 0 : status === "violation" ? 1 : 2 };
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
@@ -92,7 +136,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     const result = formatCandidate(report);
     console.log(result.summary);
     for (const annotation of result.annotations) console.log(annotation);
-    if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `### ${result.summary}\n`);
+    if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, result.markdown);
     process.exitCode = result.exitCode;
   } catch (error) {
     console.error(`::error title=Graph Merge could not review this commit::${escapeMessage(error.message)}`);

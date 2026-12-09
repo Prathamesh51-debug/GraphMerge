@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  redpanda:
+  historical-replays:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -24,5 +24,5 @@ jobs:
         env:
           GRAPH_MERGE_ACTION_PATH: ${{ github.workspace }}
         run: bash -eo pipefail scripts/install-action.sh
-      - name: Replay the original Redpanda merge and upstream fix
+      - name: Replay the Redpanda merge and BirdNET-Go regressions
         run: npm run --silent verify:action
