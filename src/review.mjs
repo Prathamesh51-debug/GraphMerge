@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -23,7 +23,7 @@ export async function listRepositoryBranches(input) {
 }
 
 export async function reviewMerge({
-  repo, base, left, right, entry, validate, publish, goArchive = false, bufVersion, bufVersionRepair, taskEntry, relate,
+  repo, base, left, right, entry, validate, publish, goArchive = false, bufVersion, bufVersionRepair, exportBufGraph, taskEntry, relate,
 }) {
   const workflowPolicy = bufVersion ?? taskEntry;
   if (workflowPolicy) validateBufPolicy(workflowPolicy);
@@ -82,13 +82,16 @@ export async function reviewMerge({
     if (!workflowPolicy) {
       for (const commit of commits) references.push(await workflow.inspect(commit));
     }
-    async function check(revision) {
+    let graph;
+    async function check(revision, captureGraph = false) {
       if (workflowPolicy) {
         const inspect = bufVersion ? checkBufVersion : checkTaskEntry;
-        return inspect({
+        const { store, ...report } = await inspect({
           ...workflowPolicy, directory, relate, manifestFile: await findManifest(readObjects, revision),
-          read: (file) => readGitYaml(readObjects, revision, file, true),
+          read: (file) => readGitYaml(readObjects, revision, file, true), captureGraph,
         });
+        if (store) graph = await readFile(store);
+        return report;
       }
       const result = await inspectRevision(workflow, relate, revision, references, { validate, publish, goArchive });
       const events = result.paths[entry];
@@ -129,7 +132,8 @@ export async function reviewMerge({
     const statuses = new Set(bases.map(({ status }) => status));
     const baseCheck = bases.length === 1 ? bases[0]
       : { status: statuses.size === 1 ? bases[0].status : "mixed" };
-    const checks = { base: baseCheck, left: await check(leftId), right: await check(rightId), merged: await check(tree) };
+    const checks = { base: baseCheck, left: await check(leftId), right: await check(rightId),
+      merged: await check(tree, exportBufGraph === "merged") };
     const earlier = [...bases, checks.left, checks.right];
     let findings;
     if (workflowPolicy) {
@@ -159,7 +163,7 @@ export async function reviewMerge({
       await git(clone, "read-tree", tree);
       await git(clone, "apply", "--cached", "--whitespace=nowarn", patchFile);
       const repairedTree = (await git(clone, "write-tree")).stdout.trim();
-      repair = { upstreamCommit, tree: repairedTree, check: await check(repairedTree) };
+      repair = { upstreamCommit, tree: repairedTree, check: await check(repairedTree, exportBufGraph === "repaired") };
     }
     return {
       ...(workflowPolicy ? { policy: bufVersion ? "buf-version" : "task-entry", ...workflowPolicy } : {
@@ -169,7 +173,7 @@ export async function reviewMerge({
       mergeOnly: checks.merged.status === "violation"
         && earlier.every(({ status }) =>
           ["covered", "publish-unreachable", "entry-unavailable", "no-archive", "unpinned"].includes(status)),
-      checks, ...(findings ? { findings } : {}), ...(repair ? { repair } : {}),
+      checks, ...(findings ? { findings } : {}), ...(repair ? { repair } : {}), ...(graph ? { bufGraph: graph } : {}),
     };
   } catch (error) {
     failed = true;

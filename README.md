@@ -29,6 +29,8 @@ The first merge fetches the original revisions from GitHub into a temporary bare
 
 The mismatch links each pin and the Taskfile version to its original PR head. The downstream path links to the registry job’s `needs` declaration in the historical landed workflow. The replay shows its Git tree ID so you can distinguish the reconstructed merge from the historical commit.
 
+Open **Inspect the Relate graph** after merging or after applying the fix. Download that step’s `.rl` database, then copy either displayed query into `relate --database redpanda-merged.rl --read-only --mode json "<query>"`. The merge database returns three version mismatches and one downstream path. Both queries return no findings on the repaired database.
+
 ## Replay the report workflow
 
 Open [Report workflow](http://127.0.0.1:4173/report) for the walkthrough with synthetic report data.

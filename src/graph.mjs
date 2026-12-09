@@ -48,47 +48,60 @@ ORDER BY job.index
   return JSON.parse(stdout).data.map(({ trace }) => ({ trace: trace.map((index) => nodes[index]) }));
 }
 
-export async function findBufMismatches(directory, relate, taskfile, pins, jobs) {
+export const bufMismatchQuery = `
+MATCH (task:BufInstaller)-[:REQUIRES_SAME_BUF_VERSION]->(action:BufAction)<-[:USES_BUF]-(job:ActionsJob)
+WHERE task.version <> action.version
+RETURN action.index AS index, job.name AS job, task.version AS taskVersion, action.version AS actionVersion,
+       task.file AS taskFile, task.line AS taskLine, action.file AS actionFile, action.line AS actionLine
+ORDER BY action.index
+`.trim();
+
+export const bufImpactQuery = `
+MATCH (task:BufInstaller)-[:REQUIRES_SAME_BUF_VERSION]->(action:BufAction)<-[:USES_BUF]-(source:ActionsJob)
+WHERE task.version <> action.version
+MATCH path=(source)-[:REQUIRED_BY*1..8]->(dependent:ActionsJob)
+WHERE dependent <> source
+RETURN DISTINCT [job IN nodes(path) | job.name] AS jobs
+ORDER BY size(jobs), jobs
+LIMIT 40
+`.trim();
+
+export async function findBufMismatches(directory, relate, taskfile, pins, jobs, captureGraph) {
   const workspace = await mkdtemp(join(directory, "buf-pins-"));
   const store = join(workspace, "case.rl");
-  const rows = pins.map(({ version }, index) => ({
-    index, job: pins[index].job, version: version.replace(/^v/, ""),
+  const rows = pins.map(({ version, job, file, line }, index) => ({
+    index, job, version: version.replace(/^v/, ""), file, line: line ?? null,
   }));
+  const installer = { version: taskfile.version.replace(/^v/, ""), file: taskfile.file, line: taskfile.line ?? null };
   await command(relate, ["--database", store, `
-CREATE (task:BufInstaller {version:${JSON.stringify(taskfile.version.replace(/^v/, ""))}})
+UNWIND ${cypherRows([installer])} AS installer
+CREATE (task:BufInstaller {version:installer.version, file:installer.file, line:installer.line})
 WITH task
 UNWIND ${cypherRows(rows)} AS pin
-CREATE (task)-[:REQUIRES_SAME_BUF_VERSION]->(:BufAction {index:pin.index, job:pin.job, version:pin.version})
+MERGE (job:ActionsJob {name:pin.job})
+CREATE (task)-[:REQUIRES_SAME_BUF_VERSION]->(action:BufAction {
+  index:pin.index, version:pin.version, file:pin.file, line:pin.line
+})
+CREATE (job)-[:USES_BUF]->(action)
 `], workspace);
-  const { stdout } = await command(relate, ["--database", store, "--read-only", "--mode", "json", `
-MATCH (task:BufInstaller)-[:REQUIRES_SAME_BUF_VERSION]->(action:BufAction)
-WHERE task.version <> action.version
-RETURN action.index AS index
-ORDER BY action.index
-`], workspace);
+  const query = (cypher) => command(relate, ["--database", store, "--read-only", "--mode", "json", cypher], workspace);
+  const { stdout } = await query(bufMismatchQuery);
   const violations = JSON.parse(stdout).data.map(({ index }) => ({ taskfile, githubActions: pins[index] }));
   const edges = Object.entries(jobs).flatMap(([job, definition]) => {
     const needs = typeof definition?.needs === "string" ? [definition.needs] : definition?.needs;
     return Array.isArray(needs) ? needs.filter((name) => typeof name === "string" && Object.hasOwn(jobs, name))
       .map((dependency) => ({ job, dependency })) : [];
   });
-  if (!violations.length || !edges.length) return { violations, impact: [] };
-  await command(relate, ["--database", store, `
+  if (edges.length && (violations.length || captureGraph)) {
+    await command(relate, ["--database", store, `
 UNWIND ${cypherRows(edges)} AS edge
 MERGE (job:ActionsJob {name:edge.job})
 MERGE (dependency:ActionsJob {name:edge.dependency})
 MERGE (dependency)-[:REQUIRED_BY]->(job)
 `], workspace);
-  const { stdout: paths } = await command(relate, ["--database", store, "--read-only", "--mode", "json", `
-MATCH (task:BufInstaller)-[:REQUIRES_SAME_BUF_VERSION]->(action:BufAction), (source:ActionsJob)
-WHERE task.version <> action.version AND source.name = action.job
-MATCH path=(source)-[:REQUIRED_BY*1..8]->(dependent:ActionsJob)
-WHERE dependent <> source
-RETURN DISTINCT [job IN nodes(path) | job.name] AS jobs
-ORDER BY size(jobs), jobs
-LIMIT 40
-`], workspace);
-  return { violations, impact: JSON.parse(paths).data.map((path) => path.jobs) };
+  }
+  const impact = violations.length && edges.length ? JSON.parse((await query(bufImpactQuery)).stdout).data.map(({ jobs }) => jobs) : [];
+  return { violations, impact, store };
 }
 
 function atSources({ declarations }) {

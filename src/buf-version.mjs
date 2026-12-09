@@ -12,7 +12,7 @@ export function validateBufPolicy({ task, workflow }) {
   }
 }
 
-export async function checkBufVersion({ manifestFile, read, task, workflow, directory, relate }) {
+export async function checkBufVersion({ manifestFile, read, task, workflow, directory, relate, captureGraph }) {
   if (!manifestFile) return { status: "entry-unavailable", violations: [] };
   const parts = task.split(":");
   const name = parts.pop();
@@ -49,7 +49,7 @@ export async function checkBufVersion({ manifestFile, read, task, workflow, dire
     }));
   if (!pins.length) return { status: "entry-unavailable", taskfile, pins, violations: [] };
   const explicit = pins.filter(({ version }) => literalVersion(version));
-  const { violations, impact } = explicit.length ? await findBufMismatches(directory, relate, taskfile, explicit, jobs)
+  const { violations, impact, store } = explicit.length ? await findBufMismatches(directory, relate, taskfile, explicit, jobs, captureGraph)
     : { violations: [], impact: [] };
   const impactSources = new Map();
   for (const path of impact) {
@@ -66,5 +66,6 @@ export async function checkBufVersion({ manifestFile, read, task, workflow, dire
   const status = violations.length ? "violation"
     : pins.some(({ version }) => version !== undefined && !literalVersion(version)) ? "inconclusive"
       : explicit.length === pins.length ? "covered" : "unpinned";
-  return { status, taskfile, pins, violations, impact, impactSources: [...impactSources.values()] };
+  return { status, taskfile, pins, violations, impact, impactSources: [...impactSources.values()],
+    ...(captureGraph && store ? { store } : {}) };
 }

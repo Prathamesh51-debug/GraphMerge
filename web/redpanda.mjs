@@ -3,6 +3,8 @@ const flow = byId("redpanda-flow");
 const result = byId("redpanda-result");
 const action = byId("redpanda-action");
 const reset = byId("redpanda-reset");
+const download = byId("redpanda-download");
+const downloadStatus = byId("redpanda-download-status");
 const walkthrough = byId("redpanda-walkthrough");
 const stages = [...document.querySelectorAll(".rp-sequence li")];
 const evidence = byId("redpanda-evidence");
@@ -12,6 +14,7 @@ let phase = "branches";
 let presenting = false;
 let paused = false;
 let cue;
+let downloading = false;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -164,6 +167,8 @@ async function advance() {
   const repair = phase === "merged";
   action.disabled = true;
   reset.disabled = true;
+  download.disabled = true;
+  downloadStatus.textContent = "";
   if (!presenting) walkthrough.disabled = true;
   flow.dataset.operation = repair ? "repair" : "merge";
   showStage(repair ? 2 : 1);
@@ -191,9 +196,39 @@ async function advance() {
   } finally {
     action.disabled = presenting;
     reset.disabled = presenting;
+    download.disabled = downloading || presenting;
     walkthrough.disabled = false;
     delete flow.dataset.operation;
     flow.setAttribute("aria-busy", "false");
+  }
+}
+
+async function downloadGraph() {
+  const version = phase;
+  downloading = true;
+  download.disabled = true;
+  action.disabled = true;
+  reset.disabled = true;
+  walkthrough.disabled = true;
+  downloadStatus.textContent = "Building the Relate database…";
+  try {
+    const response = await fetch(`/api/redpanda/graph/${version}`, { method: "POST" });
+    if (!response.ok) throw new Error((await response.json()).error);
+    const url = URL.createObjectURL(await response.blob());
+    const anchor = element("a");
+    anchor.href = url;
+    anchor.download = `redpanda-${version}.rl`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    downloadStatus.textContent = "Relate database downloaded.";
+  } catch (error) {
+    downloadStatus.textContent = error.message;
+  } finally {
+    downloading = false;
+    download.disabled = false;
+    action.disabled = false;
+    reset.disabled = false;
+    walkthrough.disabled = false;
   }
 }
 
@@ -203,6 +238,7 @@ function restart() {
   showStage(0);
   result.replaceChildren(initialResult.cloneNode(true));
   evidence.hidden = true;
+  downloadStatus.textContent = "";
   byId("redpanda-fix-detail").textContent =
     "Redpanda updated the three Actions pins to match the Taskfile. Apply that patch to the replay and rerun the version check.";
   byId("redpanda-error").hidden = true;
@@ -239,6 +275,7 @@ async function playWalkthrough() {
     presenting = false;
     action.disabled = false;
     reset.disabled = false;
+    download.disabled = downloading;
     walkthrough.textContent = phase === "repaired" ? "Replay walkthrough" : "Play walkthrough";
   }
 }
@@ -252,8 +289,11 @@ reset.addEventListener("click", () => {
   restart();
   action.focus();
 });
+download.addEventListener("click", downloadGraph);
 try {
   source = await request("");
+  byId("redpanda-mismatch-query").textContent = source.queries.mismatch;
+  byId("redpanda-impact-query").textContent = source.queries.impact;
   renderBranches();
   restart();
 } catch (error) {

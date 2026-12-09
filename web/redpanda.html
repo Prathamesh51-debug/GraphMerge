@@ -58,6 +58,18 @@
         <p id="redpanda-fix-detail">Redpanda updated the three Actions pins to match the Taskfile. Apply that patch to the replay and rerun the version check.</p>
         <p class="rp-tree">Replay tree <code id="redpanda-tree"></code></p>
       </div>
+      <div class="rp-query">
+        <details>
+          <summary>Inspect the Relate graph</summary>
+          <p>Download the database for the current replay step. Run either query in Relate to reproduce the findings.</p>
+          <button class="button secondary" id="redpanda-download">Download Relate database</button>
+          <p id="redpanda-download-status" role="status"></p>
+          <div class="rp-query-code">
+            <div><h3>Version mismatch</h3><pre><code id="redpanda-mismatch-query"></code></pre></div>
+            <div><h3>Downstream dependency</h3><pre><code id="redpanda-impact-query"></code></pre></div>
+          </div>
+        </details>
+      </div>
     </section>
   </main>
   <footer>Local Git replay and Relate checks <span>CI outcomes link to the original GitHub Actions runs.</span></footer>

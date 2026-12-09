@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createDemo } from "./demo.mjs";
 import { birdnetEvidence, disposeBirdnet, replayBirdnet } from "./birdnet.mjs";
-import { policyQuery } from "./graph.mjs";
+import { bufImpactQuery, bufMismatchQuery, policyQuery } from "./graph.mjs";
 import { disposeRedpanda, redpandaEvidence, replayRedpanda } from "./redpanda.mjs";
 import { listRepositoryBranches, reviewMerge } from "./review.mjs";
 import { executable, toolVersion } from "./workflow.mjs";
@@ -70,7 +70,7 @@ const server = createServer(async (request, response) => {
       return json(response, 200, { versions, policyQuery });
     }
     if (request.method === "GET" && path === "/api/redpanda") {
-      return json(response, 200, redpandaEvidence);
+      return json(response, 200, { ...redpandaEvidence, queries: { mismatch: bufMismatchQuery, impact: bufImpactQuery } });
     }
     if (request.method === "GET" && path === "/api/birdnet") {
       return json(response, 200, birdnetEvidence);
@@ -91,14 +91,24 @@ const server = createServer(async (request, response) => {
         replayingBirdnet = false;
       }
     }
-    if (request.method === "POST" && ["/api/redpanda/merge", "/api/redpanda/repair"].includes(path)) {
+    if (request.method === "POST" && /^\/api\/redpanda\/(merge|repair|graph\/(merged|repaired))$/.test(path)) {
       if (request.headers.origin !== `http://${request.headers.host}`) {
         return json(response, 403, { error: "Open the Redpanda replay in this browser." });
       }
       if (replayingRedpanda) return json(response, 409, { error: "A Redpanda replay is already running." });
       replayingRedpanda = true;
       try {
-        return json(response, 200, await replayRedpanda({ relate, applyFix: path.endsWith("/repair") }));
+        const exportBufGraph = path.startsWith("/api/redpanda/graph/") ? path.split("/").at(-1) : undefined;
+        const applyFix = path.endsWith("/repair") || exportBufGraph === "repaired";
+        const report = await replayRedpanda({ relate, applyFix, exportBufGraph });
+        if (!exportBufGraph) return json(response, 200, report);
+        if (!report.bufGraph) return json(response, 404, { error: "The replay did not produce a Relate database." });
+        response.writeHead(200, {
+          "Content-Type": "application/octet-stream",
+          "Content-Disposition": `attachment; filename="redpanda-${exportBufGraph}.rl"`,
+          "Cache-Control": "no-store",
+        });
+        return response.end(report.bufGraph);
       } catch (error) {
         const message = "stderr" in error ? "Git or Relate could not finish the Redpanda replay. Check the terminal and retry." : error.message;
         if ("stderr" in error) console.error(error);

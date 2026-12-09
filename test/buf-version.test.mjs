@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { reviewMerge } from "../src/review.mjs";
 import { checkCandidate, formatCandidate } from "../src/check.mjs";
+import { bufImpactQuery, bufMismatchQuery } from "../src/graph.mjs";
 import { command, executable } from "../src/workflow.mjs";
 
 test("review compares the Buf action pin with a Taskfile.yaml include in each revision", async (t) => {
@@ -37,7 +38,7 @@ test("review compares the Buf action pin with a Taskfile.yaml include in each re
 
   const options = { repo, left: "ci-pin", right: "upgrade", bufVersion: { task: "format:bootstrap", workflow },
     relate: executable(process.env.RELATE_BIN, "relate") };
-  const report = await reviewMerge(options);
+  const report = await reviewMerge({ ...options, exportBufGraph: "merged" });
   assert.equal(report.mergeOnly, true);
   assert.deepEqual(report.findings, [{ status: "new", foundIn: { bases: [], left: false, right: false } }]);
   assert.deepEqual(Object.values(report.checks).map(({ status }) => status), ["unpinned", "covered", "unpinned", "violation"]);
@@ -50,6 +51,15 @@ test("review compares the Buf action pin with a Taskfile.yaml include in each re
     { file: workflow, line: 9, from: "check", to: "publish" },
     { file: workflow, line: 11, from: "publish", to: "notify" },
   ]);
+  const database = join(repo, "candidate.rl");
+  await writeFile(database, report.bufGraph);
+  const query = async (cypher) => JSON.parse((await command(options.relate,
+    ["--database", database, "--read-only", "--mode", "json", cypher], repo)).stdout).data;
+  assert.deepEqual(await query(bufMismatchQuery), [{
+    index: 0, job: "check", taskVersion: "1.4.0", actionVersion: "1.2.3",
+    taskFile: "taskfiles/format.yaml", taskLine: 5, actionFile: workflow, actionLine: 7,
+  }]);
+  assert.deepEqual(await query(bufImpactQuery), [{ jobs: ["check", "publish"] }, { jobs: ["check", "publish", "notify"] }]);
   const candidate = async (revision) => checkCandidate({
     repo, revision, task: options.bufVersion.task, workflow, relate: options.relate,
   });

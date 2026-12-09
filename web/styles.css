@@ -200,6 +200,13 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 .rp-impact-path { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 9px; }
 .rp-impact-arrow { color: var(--result-accent); animation: reveal-dependency .55s .35s ease-out both; }
 .rp-tree { overflow-wrap: anywhere; }
+.rp-query { grid-column: 1 / -1; padding-top: 16px; border-top: 1px solid var(--line); }
+.rp-query summary { cursor: pointer; font-weight: 650; }
+.rp-query details > p { margin-block: 10px; }
+.rp-query p:empty { display: none; }
+.rp-query-code { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.rp-query-code h3 { margin-block: 12px 7px; font-size: 14px; }
+.rp-query-code pre { margin: 0; padding: 12px; background: var(--panel); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rp-flow[data-phase="merged"] .rp-result { --result-accent: var(--amber); border-color: #74604c; }
 .rp-flow[data-phase="repaired"] .rp-result { --result-accent: var(--green); border-color: #487365; }
 .rp-flow[data-phase="merged"] .rp-join { --join-color: var(--amber); }

@@ -28,7 +28,7 @@ export function fetchRedpandaRepository() {
   });
 }
 
-export async function replayRedpanda({ relate, applyFix }) {
+export async function replayRedpanda({ relate, applyFix, exportBufGraph }) {
   const local = process.env.GRAPH_MERGE_REDPANDA_REPO;
   if (local && !isAbsolute(local)) throw new Error("Set GRAPH_MERGE_REDPANDA_REPO to an absolute path.");
   const repo = local || await (download ??= fetchRedpandaRepository().catch((error) => {
@@ -36,7 +36,8 @@ export async function replayRedpanda({ relate, applyFix }) {
     throw new Error("Could not fetch the pinned Redpanda revisions from GitHub. Retry or set GRAPH_MERGE_REDPANDA_REPO.", { cause: error });
   }));
   const [left, right] = branches.map(({ commit }) => commit);
-  return reviewMerge({ repo, left, right, relate, bufVersion: redpandaPolicy, bufVersionRepair: applyFix ? fix : undefined });
+  return reviewMerge({ repo, left, right, relate, bufVersion: redpandaPolicy,
+    bufVersionRepair: applyFix ? fix : undefined, exportBufGraph });
 }
 
 export async function disposeRedpanda() {
