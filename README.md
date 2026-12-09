@@ -132,6 +132,18 @@ npm run --silent verify:action
 
 Set `GRAPH_MERGE_BASH` if Bash is outside PATH or PATH points to WSL instead of Git Bash on Windows. As with the upstream replay, you can supply a local repository and Relate binary with `GRAPH_MERGE_REDPANDA_REPO` and `RELATE_BIN`.
 
+### Replay the formatter itself
+
+With Git, `tar` and `diff` on PATH, pass the original [Buf 1.65.0](https://github.com/bufbuild/buf/releases/tag/v1.65.0) and [Buf 1.71.0](https://github.com/bufbuild/buf/releases/tag/v1.71.0) executables to:
+
+```sh
+npm run --silent verify:formatter -- /path/to/buf-1.65.0 /path/to/buf-1.71.0
+```
+
+In Git Bash on Windows, Git supplies `diff`. The verifier archives only the 61 committed proto files into temporary directories, runs both formatters, and prints the files that differ after normalizing line endings. Each original PR is clean with its corresponding formatter. The combined tree and historical landed commit each have 37 changes with the old CI pin. The combined tree has zero with Buf 1.71.0, as does the upstream fix. The command can use `GRAPH_MERGE_REDPANDA_REPO` for offline verification.
+
+### Replay both upstream cases
+
 Run both historical replays with the pinned upstream commits:
 
 ```sh

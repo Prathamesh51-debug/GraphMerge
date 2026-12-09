@@ -11,7 +11,8 @@
     "review": "node src/review.mjs",
     "test": "node --test",
     "verify:upstream": "node src/verify-upstream.mjs",
-    "verify:action": "node scripts/verify-action.mjs"
+    "verify:action": "node scripts/verify-action.mjs",
+    "verify:formatter": "node scripts/verify-formatter.mjs"
   },
   "dependencies": {
     "yaml": "2.9.1"

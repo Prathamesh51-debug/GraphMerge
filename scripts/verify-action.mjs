@@ -1,30 +1,18 @@
 import assert from "node:assert/strict";
-import { appendFile, mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { appendFile, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { fetchRedpandaRepository, redpandaEvidence, redpandaPolicy } from "../src/redpanda.mjs";
-import { removeUpstreamRepository } from "../src/upstream-repository.mjs";
+import { redpandaEvidence, redpandaPolicy } from "../src/redpanda.mjs";
 import { command } from "../src/workflow.mjs";
+import { withRedpandaMerge } from "./redpanda-replay.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const action = parse(await readFile(new URL("../action.yml", import.meta.url), "utf8"));
 const review = action.runs.steps.find(({ id }) => id === "review");
 assert.equal(review?.shell, "bash", "The composite Action must expose its Bash review step.");
 
-const [left, right] = redpandaEvidence.branches.map(({ commit }) => commit);
-const local = process.env.GRAPH_MERGE_REDPANDA_REPO;
-if (local && !isAbsolute(local)) throw new Error("Set GRAPH_MERGE_REDPANDA_REPO to an absolute path.");
-const directory = await mkdtemp(join(tmpdir(), "graph-merge-action-"));
-let source;
-try {
-  source = local || await fetchRedpandaRepository();
-  const repo = join(directory, "redpanda.git");
-  await command("git", ["clone", "--bare", "--no-local", "--", source, repo], directory, { timeout: 120_000 });
-  const git = (...args) => command("git", args, repo);
-  const tree = (await git("merge-tree", "--write-tree", left, right)).stdout.trim();
-  assert.equal(tree, "80dba8cc25266a8cca73678e112ed76c004f225e", "Git must reconstruct the original merge tree.");
+await withRedpandaMerge(async ({ directory, repo, git, left, right, tree }) => {
   // GitHub's check accepts commit SHAs. Wrap the exact reconstructed tree in a local commit.
   const merge = (await git("-c", "user.name=Graph Merge", "-c", "user.email=ci@example.invalid",
     "-c", "commit.gpgsign=false", "commit-tree", tree, "-p", left, "-p", right, "-m", "Replay original Redpanda merge"))
@@ -94,7 +82,4 @@ try {
         + `[Upstream fix](${redpandaEvidence.upstream}/pull/${redpandaEvidence.fix.pr})`, "",
     ].join("\n"));
   }
-} finally {
-  await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
-  if (!local && source) await removeUpstreamRepository(source);
-}
+});
