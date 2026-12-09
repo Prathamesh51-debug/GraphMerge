@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
 import { checkCandidate } from "./check.mjs";
 import { birdnetEvidence, fetchBirdnetRepository } from "./birdnet.mjs";
+import { bufImpactQuery, bufMismatchQuery } from "./graph.mjs";
 import { readGitYaml } from "./git-yaml.mjs";
 import { fetchRedpandaRepository, redpandaEvidence, redpandaPolicy } from "./redpanda.mjs";
 import { reviewMerge } from "./review.mjs";
@@ -11,6 +13,24 @@ import { command, executable } from "./workflow.mjs";
 const impactedJobs = ["validate", "push-to-registry", "archive-label"];
 const dependency = [["validate", "push-to-registry"]];
 const relate = executable(process.env.RELATE_BIN, "relate");
+
+async function verifyRedpandaStore(name, check) {
+  const database = fileURLToPath(new URL(`../examples/redpanda/${name}.rl`, import.meta.url));
+  const run = async (query) => JSON.parse((await command(relate,
+    ["--database", database, "--read-only", "--mode", "json", query], process.cwd())).stdout).data;
+  const [mismatches, paths, pins] = await Promise.all([
+    run(bufMismatchQuery),
+    run(bufImpactQuery),
+    run("MATCH (job:ActionsJob)-[:USES_BUF]->(action:BufAction) RETURN job.name AS job, action.version AS version ORDER BY job"),
+  ]);
+  assert.deepEqual(mismatches.map(({ index, ...finding }) => finding), check.violations.map(({ taskfile, githubActions }) => ({
+    job: githubActions.job, taskVersion: taskfile.version, actionVersion: githubActions.version,
+    taskFile: taskfile.file, taskLine: taskfile.line, actionFile: githubActions.file, actionLine: githubActions.line,
+  })));
+  assert.deepEqual(paths.map(({ jobs }) => jobs), check.impact);
+  assert.deepEqual(pins, check.pins.map(({ job, version }) => ({ job, version })).sort((a, b) => a.job.localeCompare(b.job)));
+  return { file: `examples/redpanda/${name}.rl`, pins: pins.length, mismatches: mismatches.length, paths: paths.length };
+}
 
 async function usingRepository(environmentKey, fetchRepository, verify) {
   const local = process.env[environmentKey];
@@ -45,11 +65,16 @@ async function verifyRedpanda(repo) {
   assert.deepEqual(landed.impact, dependency);
   assert.deepEqual(landed.impactSources, report.checks.merged.impactSources);
   assert.equal(upstreamFix.status, "covered");
+  const exampleStores = await Promise.all([
+    verifyRedpandaStore("merged", report.checks.merged),
+    verifyRedpandaStore("repaired", report.repair.check),
+  ]);
   return {
     pullRequests: redpandaEvidence.branches,
     landedCi: redpandaEvidence.failure,
     originalMerge: report,
     candidateChecks: { landed, upstreamFix },
+    exampleStores,
   };
 }
 

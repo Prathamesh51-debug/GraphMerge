@@ -31,6 +31,14 @@ The mismatch links each pin and the Taskfile version to its original PR head. Th
 
 Open **Inspect the Relate graph** after merging or after applying the fix. Download that step’s `.rl` database, then copy either displayed query into `relate --database redpanda-merged.rl --read-only --mode json "<query>"`. The merge database returns three version mismatches and one downstream path. Both queries return no findings on the repaired database.
 
+The [merged database](examples/redpanda/merged.rl) and [repaired database](examples/redpanda/repaired.rl) are also in the checkout. To see the three stored pins without starting the server or fetching upstream revisions, run:
+
+```sh
+relate --database examples/redpanda/merged.rl --read-only --mode json 'MATCH (job:ActionsJob)-[:USES_BUF]->(action:BufAction) RETURN job.name AS job, action.version AS version ORDER BY job'
+```
+
+The bundled databases came from the same original PR merge and upstream patch used in the browser. `npm run verify:upstream` verifies their source locations, version pins and dependency results against a fresh replay.
+
 ## Replay the report workflow
 
 Open [Report workflow](http://127.0.0.1:4173/report) for the walkthrough with synthetic report data.
