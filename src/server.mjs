@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createDemo } from "./demo.mjs";
+import { birdnetEvidence, disposeBirdnet, replayBirdnet } from "./birdnet.mjs";
 import { policyQuery } from "./graph.mjs";
 import { disposeRedpanda, redpandaEvidence, replayRedpanda } from "./redpanda.mjs";
 import { listRepositoryBranches, reviewMerge } from "./review.mjs";
@@ -21,6 +22,8 @@ const staticFiles = new Map([
   ["/app.mjs", ["app.mjs", "text/javascript"]],
   ["/redpanda", ["redpanda.html", "text/html"]],
   ["/redpanda.mjs", ["redpanda.mjs", "text/javascript"]],
+  ["/birdnet", ["birdnet.html", "text/html"]],
+  ["/birdnet.mjs", ["birdnet.mjs", "text/javascript"]],
   ["/review.mjs", ["review.mjs", "text/javascript"]],
   ["/styles.css", ["styles.css", "text/css"]],
 ]);
@@ -44,6 +47,7 @@ async function requestData(request) {
 
 let reviewing = false;
 let replayingRedpanda = false;
+let replayingBirdnet = false;
 
 const server = createServer(async (request, response) => {
   if (!["127.0.0.1", "localhost"].some((host) => request.headers.host === `${host}:${port}`)) {
@@ -67,6 +71,25 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === "GET" && path === "/api/redpanda") {
       return json(response, 200, redpandaEvidence);
+    }
+    if (request.method === "GET" && path === "/api/birdnet") {
+      return json(response, 200, birdnetEvidence);
+    }
+    if (request.method === "POST" && ["/api/birdnet/original", "/api/birdnet/fixed"].includes(path)) {
+      if (request.headers.origin !== `http://${request.headers.host}`) {
+        return json(response, 403, { error: "Open the BirdNET-Go replay in this browser." });
+      }
+      if (replayingBirdnet) return json(response, 409, { error: "A BirdNET-Go replay is already running." });
+      replayingBirdnet = true;
+      try {
+        return json(response, 200, await replayBirdnet({ relate, fixed: path.endsWith("/fixed") }));
+      } catch (error) {
+        const message = "stderr" in error ? "Git or Relate could not finish the BirdNET-Go replay. Check the terminal and retry." : error.message;
+        if ("stderr" in error) console.error(error);
+        return json(response, 422, { error: message });
+      } finally {
+        replayingBirdnet = false;
+      }
     }
     if (request.method === "POST" && ["/api/redpanda/merge", "/api/redpanda/repair"].includes(path)) {
       if (request.headers.origin !== `http://${request.headers.host}`) {
@@ -167,6 +190,6 @@ const server = createServer(async (request, response) => {
 server.listen(port, "127.0.0.1", () => console.log(`Graph Merge is running at http://127.0.0.1:${port}`));
 process.once("SIGINT", () => {
   server.close(async () => {
-    await Promise.allSettled([disposeRedpanda(), ...[...sessions.values()].map((session) => session.demo?.dispose())]);
+    await Promise.allSettled([disposeRedpanda(), disposeBirdnet(), ...[...sessions.values()].map((session) => session.demo?.dispose())]);
   });
 });

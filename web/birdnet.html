@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151b2b">
+  <title>BirdNET-Go replay · Graph Merge</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/birdnet.mjs"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><strong>Graph Merge</strong></div>
+    <nav class="top-actions" aria-label="Demos"><a href="/">Redpanda replay</a><a href="/report">Report workflow</a><a href="/report#local-review">Review local branches</a></nav>
+  </header>
+  <main class="birdnet">
+    <section class="intro" aria-labelledby="headline">
+      <div>
+        <p class="context"><a href="https://github.com/tphakala/birdnet-go">BirdNET-Go</a></p>
+        <h1 id="headline">One Taskfile flag.<br>Five workflows at risk.</h1>
+        <p class="intro-copy">Follow the calls from a GitHub Actions job to the internal task it can no longer invoke.</p>
+        <div class="artifacts" id="birdnet-records"></div>
+      </div>
+    </section>
+    <section class="review" aria-labelledby="birdnet-title">
+      <div class="toolbar">
+        <div><h2 id="birdnet-title">Trace CI task calls</h2><p id="birdnet-status" role="status">Loading upstream revisions…</p></div>
+        <div class="controls">
+          <button class="button primary" id="birdnet-original" disabled>Inspect original PR</button>
+          <button class="button secondary" id="birdnet-fixed" disabled>Check upstream fix</button>
+        </div>
+      </div>
+      <p class="error" id="birdnet-error" role="alert" hidden></p>
+      <div class="bn-layout" id="birdnet-board" aria-busy="true">
+        <div class="bn-workflows" id="birdnet-workflows" aria-label="Reviewed workflows"></div>
+        <section class="bn-inspector" id="birdnet-inspector" aria-label="Source path">
+          <div class="rp-wait"><h3>Awaiting inspection</h3><p>Graph Merge reads the original commit and asks Relate which CI jobs can reach the internal task.</p></div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <footer>BirdNET-Go's recorded PR checks and maintainer fix are linked above. <span>The replay checks configuration paths without running upstream jobs.</span></footer>
+</body>
+</html>

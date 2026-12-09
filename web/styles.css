@@ -128,6 +128,25 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 .local-trace li code { display: block; margin: 3px 0; color: var(--quiet); }
 
 .redpanda { margin-bottom: 32px; }
+.birdnet { margin-bottom: 32px; }
+.birdnet .context a { color: var(--quiet); text-underline-offset: 4px; }
+.bn-layout { display: grid; grid-template-columns: minmax(190px, .63fr) minmax(0, 1.75fr); gap: 16px; padding: 16px; }
+.bn-workflows { display: grid; align-content: start; gap: 7px; }
+.bn-workflow { display: flex; flex-wrap: wrap; gap: 5px 8px; justify-content: space-between; align-items: baseline; text-align: left; padding: 12px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.bn-workflow[aria-pressed="true"] { border-color: var(--blue); }
+.bn-workflow:disabled { cursor: default; }
+.bn-workflow span { font-size: 12px; color: var(--quiet); }
+.bn-inspector { min-width: 0; border: 1px solid var(--line); padding: clamp(14px, 3vw, 25px); border-radius: 9px; }
+.bn-inspector .intro-copy { margin-bottom: 10px; }
+.bn-options { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
+.bn-options .button { min-height: 34px; font-size: 12px; }
+.bn-options [aria-pressed="true"] { border-color: var(--blue); }
+.bn-trace { list-style: none; padding: 0 0 0 17px; margin: 0; border-left: 1px solid var(--line); }
+.bn-trace li { position: relative; display: grid; gap: 4px; padding: 10px 13px; margin: 8px 0; background: var(--panel); border-radius: 6px; animation: reveal-pins .36s ease-out both; animation-delay: calc(var(--hop) * 82ms); overflow-wrap: anywhere; }
+.bn-trace li::before { content: ""; position: absolute; left: -22px; top: 14px; width: 9px; height: 9px; background: var(--blue); border-radius: 50%; }
+.bn-kind, .bn-trace a { color: var(--quiet); font-size: 12px; }
+.bn-private code { color: var(--amber); }
+.bn-trace .bn-private::before { background: var(--amber); }
 .redpanda .intro { padding-bottom: 34px; }
 .redpanda .context a { color: var(--quiet); text-underline-offset: 4px; }
 .rp-sequence { display: flex; flex-wrap: wrap; gap: 9px 24px; padding: 12px 20px 0; margin: 0; list-style: none; }
@@ -201,6 +220,7 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
   .rp-branch[data-spotlight] .badge, .rp-flow[data-operation] .rp-join::after { animation: none; }
   .rp-flow[data-operation] .rp-join::after { display: none; }
   .rp-branch { transition: none; }
+  .bn-trace li { animation: none; }
 }
 
 @media (max-width: 800px) {
@@ -220,6 +240,7 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
   .review-fields { grid-template-columns: 1fr; }
   .review-form { align-items: stretch; flex-direction: column; }
   .rp-flow { grid-template-columns: 1fr; padding: 12px; }
+  .bn-layout { grid-template-columns: 1fr; padding: 12px; }
   .rp-sequence { padding-inline: 12px; }
   .rp-join i { display: none; }
   .rp-join i:nth-child(3) { display: block; width: 1px; height: 100%; top: 0; }

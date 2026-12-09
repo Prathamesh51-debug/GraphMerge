@@ -103,6 +103,8 @@ Use the default checkout associated with the event so the check reads GitHub’s
 
 ### Check a CI task through local composite actions
 
+Open the [BirdNET-Go browser replay](http://127.0.0.1:4173/birdnet), inspect the original PR, select a workflow and follow the source links. In **Go tests**, select the `golangci` path to see the extra hop through the reusable lint workflow. **Check upstream fix** repeats the same analysis on the maintainer’s fixed commit.
+
 Set the Action’s `policy` input to `task-entry` and give it the root Taskfile task and workflow path. Graph Merge follows local reusable workflows and composite actions from their calling jobs to standalone, literal calls such as `task check-tensorflow`. It reports paths that end at an `internal: true` task, which cannot be invoked directly from the Task CLI. The policy covers root-directory calls. Dynamic shell and external actions are outside this trace. A configured workflow without a resolvable call cannot pass the check.
 
 To replay BirdNET-Go [PR #3192](https://github.com/tphakala/birdnet-go/pull/3192) and the [follow-up fix](https://github.com/tphakala/birdnet-go/commit/1147ed54614f9ebcd43fde771f145d80c89b51fd), run from Graph Merge with Relate on PATH:
