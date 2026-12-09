@@ -1,14 +1,17 @@
 name: Graph Merge
-description: Check Taskfile contracts on the exact GitHub merge candidate.
+description: Check Taskfile contracts or source syntax on the exact GitHub merge candidate.
 inputs:
   task:
     description: Taskfile installer or root task to check.
-    required: true
+    required: false
   workflow:
-    description: GitHub Actions workflow to check. Omit with task-entry to scan all committed workflows.
+    description: Workflow to review. Omit with task-entry to scan all workflows or with source-syntax to skip queue analysis.
+    required: false
+  source:
+    description: Repository-relative .mjs, .ts or .mts module to check with source-syntax.
     required: false
   policy:
-    description: buf-version or task-entry.
+    description: buf-version, task-entry or source-syntax.
     default: buf-version
   repository-path:
     description: Path to the checked-out candidate repository.
@@ -35,10 +38,11 @@ runs:
         GRAPH_MERGE_TASK: ${{ inputs.task }}
         GRAPH_MERGE_WORKFLOW: ${{ inputs.workflow }}
         GRAPH_MERGE_POLICY: ${{ inputs.policy }}
+        GRAPH_MERGE_SOURCE: ${{ inputs.source }}
       run: |
         case "$GITHUB_EVENT_NAME" in
           pull_request|merge_group) ;;
           *) echo "::error::Graph Merge requires a pull_request or merge_group event."; exit 2 ;;
         esac
         node "$GRAPH_MERGE_ACTION_PATH/src/check.mjs" "$GRAPH_MERGE_REPO" "$GITHUB_SHA" \
-          "$GRAPH_MERGE_TASK" "$GRAPH_MERGE_WORKFLOW" "$GRAPH_MERGE_POLICY"
+          "$GRAPH_MERGE_TASK" "$GRAPH_MERGE_WORKFLOW" "$GRAPH_MERGE_POLICY" "$GRAPH_MERGE_SOURCE"

@@ -4,16 +4,19 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkBufVersion, validateBufPolicy } from "./buf-version.mjs";
 import { findManifest, findWorkflows, readGitYaml } from "./git-yaml.mjs";
+import { checkCandidateSyntax } from "./source-syntax.mjs";
 import { checkTaskEntry } from "./task-entry.mjs";
 import { command, executable } from "./workflow.mjs";
 
-export async function checkCandidate({ repo, revision, task, workflow, relate, policy = "buf-version" }) {
+export async function checkCandidate({ repo, revision, task, workflow, source, relate, policy = "buf-version" }) {
   if (!/^[a-f0-9]{40}$/.test(revision ?? "")) throw new Error("Supply the exact 40-character candidate commit SHA.");
-  if (!["buf-version", "task-entry"].includes(policy)) throw new Error("Choose the buf-version or task-entry policy.");
+  if (!["buf-version", "task-entry", "source-syntax"].includes(policy)) {
+    throw new Error("Choose the buf-version, task-entry or source-syntax policy.");
+  }
   const scanAll = policy === "task-entry" && (workflow === undefined || workflow === "");
   if (scanAll) {
     if (typeof task !== "string" || !/^[\w.-]+$/.test(task)) throw new Error("Task entry checks require a root Taskfile task.");
-  } else {
+  } else if (policy !== "source-syntax") {
     validateBufPolicy({ task, workflow });
     if (policy === "task-entry" && task.includes(":")) throw new Error("Task entry checks require a root Taskfile task.");
   }
@@ -22,6 +25,9 @@ export async function checkCandidate({ repo, revision, task, workflow, relate, p
   if (stdout.trim() !== revision) throw new Error("The candidate SHA must identify a commit.");
   const directory = await mkdtemp(join(tmpdir(), "graph-merge-check-"));
   try {
+    if (policy === "source-syntax") {
+      return { revision, policy, ...await checkCandidateSyntax({ directory, git, revision, source, workflow, relate }) };
+    }
     const manifestFile = await findManifest(git, revision);
     const read = (file) => readGitYaml(git, revision, file, true);
     const options = { directory, relate, task, manifestFile, read };
@@ -59,7 +65,7 @@ const reportCode = (value) => `<code>${String(value).replace(/\r\n?|\n/g, "⏎")
 const reportLocation = ({ file, line }) => reportCode(line ? `${file}:${line}` : file);
 
 function checkMarkdown(report, heading, scan) {
-  const { policy, status, violations, impact = [] } = report;
+  const { policy, status, violations, impact = [], queue = [], workflowParseIssue } = report;
   const markdown = [`### ${heading}`, ""];
   if (scan) {
     markdown.push(`Scanned **${scan.total}** workflows. Resolved task calls in **${scan.matched}**.`, "");
@@ -75,6 +81,9 @@ function checkMarkdown(report, heading, scan) {
       markdown.push(`- ${trace.map((node) => `${reportCode(node.name)} (${reportLocation(node)})`).join(" → ")}`);
     }
     markdown.push("");
+  } else if (findings[0]?.syntax) {
+    const { syntax } = findings[0];
+    markdown.push(`Module syntax failed at ${reportLocation(syntax)}.`, "", reportCode(syntax.message), "");
   } else if (findings.length) {
     markdown.push("| Job | GitHub Actions pin | Taskfile version |", "| --- | --- | --- |");
     for (const { taskfile, githubActions } of findings) {
@@ -82,7 +91,11 @@ function checkMarkdown(report, heading, scan) {
     }
     markdown.push("");
   } else {
-    const detail = status === "covered" ? (policy === "buf-version" ? "All detected Buf pins match the Taskfile." : "The resolved task calls are valid.")
+    const detail = status === "covered" ? ({
+      "buf-version": "All detected Buf pins match the Taskfile.",
+      "task-entry": "The resolved task calls are valid.",
+      "source-syntax": `Module syntax passed for ${reportCode(report.source)}.`,
+    }[policy] ?? "The configured policy passed.")
       : status === "unpinned" ? "A Buf action has no explicit version pin. The check requires a matching pin."
         : "Graph Merge could not verify this candidate within the supported policy.";
     markdown.push(detail, "");
@@ -92,13 +105,23 @@ function checkMarkdown(report, heading, scan) {
     markdown.push("**Downstream job dependencies**", "",
       ...impact.map((path) => `- ${path.map(reportCode).join(" → ")}`), "");
   }
+  if (queue.length) {
+    markdown.push("**Merge-queue status bypasses**", "", ...queue.map((gate) =>
+      `- ${reportCode(gate.dependency)} → ${reportCode(gate.aggregate)}. The status read at ${reportLocation({ file: gate.file, line: gate.statusLine })} is disabled on the queue. It runs the success step at ${reportLocation({ file: gate.file, line: gate.passLine })}.`), "");
+  }
+  if (workflowParseIssue) {
+    markdown.push(`Workflow coverage at ${reportLocation(workflowParseIssue)}. ${workflowParseIssue.reason}`, "");
+  }
   return markdown.join("\n");
 }
 
 export function formatCandidate(report) {
   const { revision, status, violations } = report;
   const summary = `Graph Merge · ${status} · ${revision}`;
-  const annotations = violations.map(({ taskfile, githubActions, trace }) => {
+  const annotations = violations.map(({ taskfile, githubActions, trace, syntax }) => {
+    if (syntax) {
+      return `::error file=${escapeProperty(syntax.file)},line=${syntax.line},title=Module syntax error::${escapeMessage(syntax.message)}`;
+    }
     if (trace) {
       const { file, line } = trace[trace[1].kind === "reusable-job" ? 0 : 1];
       const path = trace.map((node) => `${node.name} (${node.file}${node.line ? `:${node.line}` : ""})`).join(" → ");
@@ -130,9 +153,12 @@ export function formatCandidate(report) {
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   try {
-    const [repo, revision, task, workflow, policy] = process.argv.slice(2);
-    if (![6, 7].includes(process.argv.length)) throw new Error('Usage: node src/check.mjs REPO CANDIDATE_SHA TASK WORKFLOW [POLICY] (use "" to scan all workflows with task-entry)');
-    const report = await checkCandidate({ repo, revision, task, workflow, policy, relate: executable(process.env.RELATE_BIN, "relate") });
+    const [repo, revision, task, workflow, policy, source] = process.argv.slice(2);
+    if (![6, 7, 8].includes(process.argv.length)) {
+      throw new Error('Usage: node src/check.mjs REPO CANDIDATE_SHA TASK WORKFLOW [POLICY] [SOURCE]');
+    }
+    const report = await checkCandidate({ repo, revision, task, workflow, policy, source,
+      relate: executable(process.env.RELATE_BIN, "relate") });
     const result = formatCandidate(report);
     console.log(result.summary);
     for (const annotation of result.annotations) console.log(annotation);

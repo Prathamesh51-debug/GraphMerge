@@ -83,17 +83,36 @@ function queueGates(text, file, sameOnBothHeads) {
   } } : {}) };
 }
 
-export async function reviewSyntax({ repo, left, right, candidate, source, fixed, workflow, relate }) {
-  const revisions = { left, right, combined: candidate, ...(fixed ? { fixed } : {}) };
-  if (!Object.values(revisions).every((revision) => /^[a-f0-9]{40}$/.test(revision ?? ""))) {
-    throw new Error("Supply exact Git object IDs for the two original heads, candidate and optional fix.");
-  }
+function validatePaths(source, workflow) {
   if (!/^[\w./-]+\.(ts|mts|mjs)$/.test(source ?? "") || source.split("/").some((part) => !part || part === "." || part === "..")) {
     throw new Error("Specify a repository-relative .ts, .mts or .mjs module.");
   }
   if (workflow && !/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(workflow)) {
     throw new Error("Specify a YAML file directly under .github/workflows.");
   }
+}
+
+export async function checkCandidateSyntax({ directory, git, revision, source, workflow, relate }) {
+  validatePaths(source, workflow);
+  const { status, message, line } = await inspectSyntax({ directory, role: "candidate", revision, source,
+    text: await readGitText(git, revision, source, true) });
+  const violations = status === "violation" ? [{ syntax: { file: source, line, message } }] : [];
+  const report = { source, status, violations };
+  if (workflow) {
+    const { gates, parseIssue } = queueGates(await readGitText(git, revision, workflow, true), workflow, null);
+    const { queue } = await traceSyntaxReview({ directory, relate, checks: [], gates });
+    report.queue = queue;
+    if (parseIssue) report.workflowParseIssue = parseIssue;
+  }
+  return report;
+}
+
+export async function reviewSyntax({ repo, left, right, candidate, source, fixed, workflow, relate }) {
+  const revisions = { left, right, combined: candidate, ...(fixed ? { fixed } : {}) };
+  if (!Object.values(revisions).every((revision) => /^[a-f0-9]{40}$/.test(revision ?? ""))) {
+    throw new Error("Supply exact Git object IDs for the two original heads, candidate and optional fix.");
+  }
+  validatePaths(source, workflow);
   const git = (...args) => command("git", ["--no-replace-objects", "--literal-pathspecs", ...args], resolve(repo));
   const directory = await mkdtemp(join(tmpdir(), "graph-merge-syntax-"));
   try {

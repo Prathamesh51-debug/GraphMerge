@@ -41,11 +41,15 @@ async function prepareOppia() {
   }
 }
 
-export async function replayOppia({ relate, includeFix, checkInherited = false }) {
-  const { repo, candidate } = await (download ??= prepareOppia().catch((error) => {
+export function openOppiaReplay() {
+  return download ??= prepareOppia().catch((error) => {
     download = undefined;
     throw error;
-  }));
+  });
+}
+
+export async function replayOppia({ relate, includeFix, checkInherited = false }) {
+  const { repo, candidate } = await openOppiaReplay();
   return reviewSyntax({
     repo, left: checkInherited ? landed : left, right, candidate, source, workflow, relate,
     ...(includeFix ? { fixed: fixed.commit } : {}),

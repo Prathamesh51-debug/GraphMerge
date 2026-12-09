@@ -134,7 +134,7 @@ The whole-repository check scans 19 workflows. The PR head exits 1 with seven pa
 
 ## Verify
 
-The **Verify merge check** workflow tests the composite Action’s review step against both upstream cases. For Redpanda it verifies the original PRs, reconstructed merge, landed commit and upstream fix. One original PR passed upstream CI without a Buf pin, so Graph Merge returns 2 for that head. The combined tree returns 1 and reports three mismatches, and the fix returns 0. For BirdNET-Go it verifies the seven path annotations, the 19-workflow count and exit 0 on the upstream fix. Both replays check the job summary as well as the exit code.
+The **Verify merge check** workflow exercises the composite Action’s review step on three upstream cases. For Redpanda it verifies the original PRs, reconstructed merge, landed commit and upstream fix. One original PR passed upstream CI without a Buf pin, so Graph Merge returns 2 for that head. The combined tree returns 1 and reports three mismatches, and the fix returns 0. For BirdNET-Go it verifies the seven path annotations and the 19-workflow count. For Oppia it checks the original PRs, the exact landed candidate, the duplicate-declaration annotation and the upstream fix. All three replays verify the job summary and exit codes.
 
 Run the same verification locally with Node.js, Git, Relate and Bash:
 
@@ -142,7 +142,7 @@ Run the same verification locally with Node.js, Git, Relate and Bash:
 npm run --silent verify:action
 ```
 
-Set `GRAPH_MERGE_BASH` if Bash is outside PATH or PATH points to WSL instead of Git Bash on Windows. To use existing Git repositories or a local Relate binary, set `GRAPH_MERGE_REDPANDA_REPO`, `GRAPH_MERGE_BIRDNET_REPO`, or `RELATE_BIN` as appropriate.
+Set `GRAPH_MERGE_BASH` if Bash is outside PATH or PATH points to WSL instead of Git Bash on Windows. To use existing Git repositories or a local Relate binary, set `GRAPH_MERGE_REDPANDA_REPO`, `GRAPH_MERGE_BIRDNET_REPO`, `GRAPH_MERGE_OPPIA_REPO`, or `RELATE_BIN` as appropriate.
 
 ### Replay the formatter itself
 
@@ -169,6 +169,17 @@ The command checks the original Redpanda branches, the candidate merge, the land
 ### Verify Oppia’s merge-queue regression
 
 Open the [Oppia queue replay](http://127.0.0.1:4173/oppia) and select **Replay queue merge**. Switch between **Pull request** and **Merge queue** to see which status steps run in each event. Select **Check upstream fix** to verify the repaired source.
+
+To check a module on a live PR or merge queue candidate, use the GitHub job above with these Action inputs:
+
+```yaml
+with:
+  policy: source-syntax
+  source: core/tests/playwright-acceptance-tests/utilities/user/logged-out-user.ts
+  workflow: .github/workflows/full_stack_tests.yml
+```
+
+Replace the source and workflow paths with your own. The syntax policy uses the exact event SHA and annotates the failure location. Omit `workflow` to run only the source check. Queue status bypasses are advisory and appear in the job summary when a workflow is supplied.
 
 `npm run --silent verify:oppia` reproduces the exact landed tree of Oppia [PR #27505](https://github.com/oppia/oppia/pull/27505) by merging its original head into the first landed squash, [PR #27597](https://github.com/oppia/oppia/pull/27597). Both original PR heads pass the syntax check. The combined tree redeclares `blogUrl` at line 216, and [the upstream fix](https://github.com/oppia/oppia/pull/27811) clears it. This uses syntax-only validation of committed source without executing or type-checking it. The maintainers recorded the acceptance failures in [issue #27814](https://github.com/oppia/oppia/issues/27814).
 

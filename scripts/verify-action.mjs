@@ -5,6 +5,7 @@ import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { birdnetEvidence, fetchBirdnetRepository } from "../src/birdnet.mjs";
+import { disposeOppia, openOppiaReplay, oppiaEvidence } from "../src/oppia.mjs";
 import { redpandaEvidence, redpandaPolicy } from "../src/redpanda.mjs";
 import { removeUpstreamRepository } from "../src/upstream-repository.mjs";
 import { command } from "../src/workflow.mjs";
@@ -15,7 +16,8 @@ const action = parse(await readFile(new URL("../action.yml", import.meta.url), "
 const review = action.runs.steps.find(({ id }) => id === "review");
 assert.equal(review?.shell, "bash", "The composite Action must expose its Bash review step.");
 
-async function runReview({ directory, repo, event, revision, status, code, task, workflow = "", policy = "buf-version" }) {
+async function runReview({ directory, repo, event, revision, status, code, task = "", workflow = "",
+  source = "", policy = "buf-version" }) {
   const summary = join(directory, `summary-${event}-${revision}`);
   const options = {
     env: {
@@ -25,6 +27,7 @@ async function runReview({ directory, repo, event, revision, status, code, task,
       GRAPH_MERGE_TASK: task,
       GRAPH_MERGE_WORKFLOW: workflow,
       GRAPH_MERGE_POLICY: policy,
+      GRAPH_MERGE_SOURCE: source,
       GITHUB_EVENT_NAME: event,
       GITHUB_SHA: revision,
       GITHUB_STEP_SUMMARY: summary,
@@ -125,4 +128,33 @@ try {
   }
 } finally {
   await Promise.all([removeUpstreamRepository(directory), ...(!local && repo ? [removeUpstreamRepository(repo)] : [])]);
+}
+
+const oppiaDirectory = await mkdtemp(join(tmpdir(), "graph-merge-oppia-action-"));
+try {
+  const { repo } = await openOppiaReplay();
+  const { branches, landed, fixed, source, workflow } = oppiaEvidence;
+  const options = { directory: oppiaDirectory, repo, source, workflow, policy: "source-syntax" };
+  for (const { commit } of branches) {
+    const original = await runReview({ ...options, event: "pull_request", revision: commit, status: "covered", code: 0 });
+    assert.deepEqual(original.annotations, []);
+  }
+  const combined = await runReview({ ...options, event: "merge_group", revision: landed, status: "violation", code: 1 });
+  assert.deepEqual(combined.annotations, [
+    `::error file=${source},line=216,title=Module syntax error::Identifier 'blogUrl' has already been declared`,
+  ]);
+  assert.match(combined.markdown, /Module syntax failed at .*:216/);
+  assert.match(combined.markdown, /acceptance&#95;test<\/code> → <code>check&#95;workflow&#95;statuses/);
+  assert.match(combined.markdown, /full&#95;stack&#95;tests\.yml:307.*full&#95;stack&#95;tests\.yml:327/);
+  assert.match(combined.markdown, /full&#95;stack&#95;tests\.yml:362/);
+  const repaired = await runReview({ ...options, event: "merge_group", revision: fixed.commit, status: "covered", code: 0 });
+  assert.deepEqual(repaired.annotations, []);
+  assert.match(repaired.markdown, /Module syntax passed for/);
+  console.log("Oppia: both original PRs passed, the exact landed candidate failed at line 216, and the upstream fix passed.");
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, "\n### Oppia merge candidate syntax\n\n"
+      + combined.markdown + "\n" + repaired.markdown);
+  }
+} finally {
+  await Promise.all([removeUpstreamRepository(oppiaDirectory), disposeOppia()]);
 }

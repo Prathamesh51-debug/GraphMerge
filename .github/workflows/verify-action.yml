@@ -24,7 +24,7 @@ jobs:
         env:
           GRAPH_MERGE_ACTION_PATH: ${{ github.workspace }}
         run: bash -eo pipefail scripts/install-action.sh
-      - name: Replay the Redpanda merge and BirdNET-Go regressions
+      - name: Verify the Action on Redpanda, BirdNET-Go and Oppia
         run: npm run --silent verify:action
       - name: Replay Oppia’s exact merge-queue regression
         run: npm run --silent verify:oppia
