@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { createDemo } from "./demo.mjs";
 import { birdnetEvidence, disposeBirdnet, replayBirdnet } from "./birdnet.mjs";
 import { bufImpactQuery, bufMismatchQuery, policyQuery } from "./graph.mjs";
+import { disposeOppia, oppiaEvidence, replayOppia } from "./oppia.mjs";
 import { disposeRedpanda, redpandaEvidence, replayRedpanda } from "./redpanda.mjs";
 import { listRepositoryBranches, reviewMerge } from "./review.mjs";
 import { executable, toolVersion } from "./workflow.mjs";
@@ -24,6 +25,8 @@ const staticFiles = new Map([
   ["/redpanda.mjs", ["redpanda.mjs", "text/javascript"]],
   ["/birdnet", ["birdnet.html", "text/html"]],
   ["/birdnet.mjs", ["birdnet.mjs", "text/javascript"]],
+  ["/oppia", ["oppia.html", "text/html"]],
+  ["/oppia.mjs", ["oppia.mjs", "text/javascript"]],
   ["/review.mjs", ["review.mjs", "text/javascript"]],
   ["/styles.css", ["styles.css", "text/css"]],
 ]);
@@ -48,6 +51,7 @@ async function requestData(request) {
 let reviewing = false;
 let replayingRedpanda = false;
 let replayingBirdnet = false;
+let replayingOppia = false;
 
 const server = createServer(async (request, response) => {
   if (!["127.0.0.1", "localhost"].some((host) => request.headers.host === `${host}:${port}`)) {
@@ -74,6 +78,24 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === "GET" && path === "/api/birdnet") {
       return json(response, 200, birdnetEvidence);
+    }
+    if (request.method === "GET" && path === "/api/oppia") {
+      return json(response, 200, oppiaEvidence);
+    }
+    if (request.method === "POST" && ["/api/oppia/merge", "/api/oppia/fixed"].includes(path)) {
+      if (request.headers.origin !== `http://${request.headers.host}`) {
+        return json(response, 403, { error: "Open the Oppia replay in this browser." });
+      }
+      if (replayingOppia) return json(response, 409, { error: "An Oppia replay is already running." });
+      replayingOppia = true;
+      try {
+        return json(response, 200, await replayOppia({ relate, includeFix: path.endsWith("/fixed") }));
+      } catch (error) {
+        console.error(error);
+        return json(response, 422, { error: "Could not reproduce the Oppia revision. Check the terminal and retry." });
+      } finally {
+        replayingOppia = false;
+      }
     }
     if (request.method === "POST" && ["/api/birdnet/original", "/api/birdnet/fixed"].includes(path)) {
       if (request.headers.origin !== `http://${request.headers.host}`) {
@@ -210,6 +232,7 @@ const server = createServer(async (request, response) => {
 server.listen(port, "127.0.0.1", () => console.log(`Graph Merge is running at http://127.0.0.1:${port}`));
 process.once("SIGINT", () => {
   server.close(async () => {
-    await Promise.allSettled([disposeRedpanda(), disposeBirdnet(), ...[...sessions.values()].map((session) => session.demo?.dispose())]);
+    await Promise.allSettled([disposeRedpanda(), disposeBirdnet(), disposeOppia(),
+      ...[...sessions.values()].map((session) => session.demo?.dispose())]);
   });
 });

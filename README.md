@@ -168,6 +168,8 @@ The command checks the original Redpanda branches, the candidate merge, the land
 
 ### Verify Oppia’s merge-queue regression
 
+Open the [Oppia queue replay](http://127.0.0.1:4173/oppia) and select **Replay queue merge**. Switch between **Pull request** and **Merge queue** to see which status steps run in each event. Select **Check upstream fix** to verify the repaired source.
+
 `npm run --silent verify:oppia` reproduces the exact landed tree of Oppia [PR #27505](https://github.com/oppia/oppia/pull/27505) by merging its original head into the first landed squash, [PR #27597](https://github.com/oppia/oppia/pull/27597). Both original PR heads pass the syntax check. The combined tree redeclares `blogUrl` at line 216, and [the upstream fix](https://github.com/oppia/oppia/pull/27811) clears it. This uses syntax-only validation of committed source without executing or type-checking it. The maintainers recorded the acceptance failures in [issue #27814](https://github.com/oppia/oppia/issues/27814).
 
 Relate separately traces a declared job dependency to the workflow’s aggregate status check. Oppia’s queue executes a success step while skipping its ordinary failure propagation. The workflow was already identical on both original heads. The replay reports the line where its YAML parser lost coverage in a later job, and traces only complete jobs parsed before that line.

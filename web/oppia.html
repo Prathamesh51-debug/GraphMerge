@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#151b2b">
+  <title>Oppia queue replay · Graph Merge</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/oppia.mjs"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><strong>Graph Merge</strong></div>
+    <nav class="top-actions" aria-label="Demos"><a href="/">Redpanda replay</a><a href="/birdnet">BirdNET-Go replay</a><a href="/report">Report workflow</a><a href="/report#local-review">Review local branches</a></nav>
+  </header>
+  <main class="redpanda">
+    <section class="intro" aria-labelledby="oppia-title">
+      <div>
+        <p class="context"><a href="https://github.com/oppia/oppia">Oppia</a></p>
+        <h1 id="oppia-title">The queue let it merge.<br>The source broke.</h1>
+        <p class="intro-copy">Replay the original squash order to see how two passing PRs introduced the same TypeScript declaration.</p>
+      </div>
+    </section>
+    <section class="review" aria-labelledby="replay-title">
+      <div class="toolbar">
+        <div><h2 id="replay-title">Merge queue replay</h2><p id="oppia-status" role="status">Loading upstream CI records…</p></div>
+        <div class="controls">
+          <button class="button secondary" id="oppia-reset" hidden>Reset</button>
+          <button class="button primary" id="oppia-action" disabled>Replay queue merge</button>
+        </div>
+      </div>
+      <p class="error" id="oppia-error" role="alert" hidden></p>
+      <div class="rp-flow" id="oppia-flow" data-phase="branches" aria-busy="true">
+        <div class="rp-branches" id="oppia-branches" aria-label="Original pull requests"></div>
+        <div class="rp-join" aria-hidden="true"><i></i><i></i><i></i></div>
+        <section class="rp-result" id="oppia-result" aria-label="Syntax check">
+          <div class="rp-wait"><h3>Awaiting merge</h3><p>Git combines the first landed squash with the second original head. Graph Merge checks the resulting file’s module syntax.</p></div>
+        </section>
+      </div>
+    </section>
+    <section class="evidence" id="oppia-evidence" aria-labelledby="queue-title" hidden>
+      <div>
+        <h2 id="queue-title">What the queue checked</h2>
+        <p>The aggregate job had this dependency on both original PRs.</p>
+        <p class="oppia-path" id="oppia-path"></p>
+        <div class="controls" aria-label="Workflow event">
+          <button type="button" class="button secondary" aria-pressed="false" id="oppia-pr-event">Pull request</button>
+          <button type="button" class="button secondary" aria-pressed="true" id="oppia-queue-event">Merge queue</button>
+        </div>
+        <p id="oppia-event-description" aria-live="polite"></p>
+        <details class="oppia-note"><summary>Workflow parser coverage</summary><p id="oppia-parse-note"></p></details>
+      </div>
+      <div>
+        <h2>What failed upstream</h2>
+        <p id="oppia-failed-detail"></p>
+        <div class="artifacts" id="oppia-records"></div>
+        <p class="rp-tree">Reconstructed tree <code id="oppia-tree"></code></p>
+      </div>
+    </section>
+  </main>
+  <footer>Local Git replay and Relate checks <span>Graph Merge checks source syntax without running the upstream application.</span></footer>
+</body>
+</html>

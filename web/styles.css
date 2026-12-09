@@ -208,6 +208,14 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 .rp-query-code { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
 .rp-query-code h3 { margin-block: 12px 7px; font-size: 14px; }
 .rp-query-code pre { margin: 0; padding: 12px; background: var(--panel); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+.oppia-diagnostic { display: grid; gap: 10px; padding: 15px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); animation: reveal-pins .46s ease-out both; }
+.oppia-diagnostic code { font-size: clamp(14px, 2vw, 21px); color: var(--result-accent); overflow-wrap: anywhere; }
+.oppia-diagnostic a { color: var(--quiet); font-size: 13px; }
+.oppia-path { display: flex; flex-wrap: wrap; gap: 5px 10px; color: var(--blue); overflow-wrap: anywhere; }
+.oppia-note { margin-top: 11px; color: var(--quiet); font-size: 12px; }
+.oppia-note summary { cursor: pointer; }
+#oppia-evidence .button[aria-pressed="true"] { border-color: var(--blue); color: var(--blue); }
+#oppia-event-description { margin-top: 10px; }
 .rp-flow[data-phase="merged"] .rp-result { --result-accent: var(--amber); border-color: #74604c; }
 .rp-flow[data-phase="repaired"] .rp-result { --result-accent: var(--green); border-color: #487365; }
 .rp-flow[data-phase="merged"] .rp-join { --join-color: var(--amber); }
@@ -235,7 +243,7 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 }
 @media (prefers-reduced-motion: reduce) {
   .rp-result > :is(.rp-result-heading, .rp-compare, .rp-jobs),
-  .rp-branch[data-spotlight] .badge, .rp-flow[data-operation] .rp-join::after, .rp-impact-arrow { animation: none; }
+  .rp-branch[data-spotlight] .badge, .rp-flow[data-operation] .rp-join::after, .rp-impact-arrow, .oppia-diagnostic { animation: none; }
   .rp-flow[data-operation] .rp-join::after { display: none; }
   .rp-branch { transition: none; }
   .bn-trace li { animation: none; }
