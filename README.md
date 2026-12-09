@@ -101,6 +101,21 @@ jobs:
 
 Use the default checkout associated with the event so the check reads GitHub’s candidate SHA. The Action reads committed YAML without executing the candidate’s Taskfile, reports explicit mismatches as file annotations, and fails the check when pins are missing or cannot be evaluated. Relate also traces declared `needs` relationships from each mismatched job to jobs that depend on it. These paths describe workflow dependencies, which can be subject to runtime conditions. The Action installs the checksum-pinned Relate 1.5.0 release on Linux x64. Configure the job as a required check in GitHub to enforce it.
 
+### Check a CI task through local composite actions
+
+Set the Action’s `policy` input to `task-entry` and give it the root Taskfile task and workflow path. Graph Merge follows local composite actions from their calling jobs to standalone, literal calls such as `task check-tensorflow`. It reports paths that end at an `internal: true` task, which cannot be invoked directly from the Task CLI. The policy covers root-directory calls. Dynamic shell, local reusable workflows, and external actions are outside this trace. A configured workflow without a resolvable call cannot pass the check.
+
+To replay BirdNET-Go [PR #3192](https://github.com/tphakala/birdnet-go/pull/3192) and the [follow-up fix](https://github.com/tphakala/birdnet-go/commit/1147ed54614f9ebcd43fde771f145d80c89b51fd), run from Graph Merge with Relate on PATH:
+
+```sh
+git init --bare ../birdnet-replay
+git -C ../birdnet-replay fetch --depth=14 --no-tags https://github.com/tphakala/birdnet-go.git refs/pull/3192/head 1147ed54614f9ebcd43fde771f145d80c89b51fd
+node src/check.mjs ../birdnet-replay 60018d4ea78cc5a97a2414ee2511d69a5cc31094 check-tensorflow .github/workflows/frontend-e2e-test.yml task-entry
+node src/check.mjs ../birdnet-replay 1147ed54614f9ebcd43fde771f145d80c89b51fd check-tensorflow .github/workflows/frontend-e2e-test.yml task-entry
+```
+
+The PR head exits 1 with the path from `e2e-tests` through `setup-tensorflow` to the internal task. The fixed revision exits 0. The same check gives those results for `.github/workflows/reverse-proxy-test.yml`. This regression was present on the original PR head. Redpanda remains the example of a regression that appears only when two otherwise passing changes are combined.
+
 ## Verify
 
 ```sh

@@ -1,12 +1,15 @@
 name: Graph Merge
-description: Check the exact GitHub merge candidate for mismatched Taskfile and Actions Buf versions.
+description: Check Taskfile contracts on the exact GitHub merge candidate.
 inputs:
   task:
-    description: Taskfile task containing vars.BUF_VERSION.
+    description: Taskfile installer or root task to check.
     required: true
   workflow:
-    description: GitHub Actions workflow containing bufbuild/buf-action steps.
+    description: GitHub Actions workflow to check.
     required: true
+  policy:
+    description: buf-version or task-entry.
+    default: buf-version
   repository-path:
     description: Path to the checked-out candidate repository.
     default: .
@@ -42,10 +45,11 @@ runs:
         GRAPH_MERGE_REPO: ${{ inputs.repository-path }}
         GRAPH_MERGE_TASK: ${{ inputs.task }}
         GRAPH_MERGE_WORKFLOW: ${{ inputs.workflow }}
+        GRAPH_MERGE_POLICY: ${{ inputs.policy }}
       run: |
         case "$GITHUB_EVENT_NAME" in
           pull_request|merge_group) ;;
           *) echo "::error::Graph Merge requires a pull_request or merge_group event."; exit 2 ;;
         esac
         node "$GRAPH_MERGE_ACTION_PATH/src/check.mjs" "$GRAPH_MERGE_REPO" "$GITHUB_SHA" \
-          "$GRAPH_MERGE_TASK" "$GRAPH_MERGE_WORKFLOW"
+          "$GRAPH_MERGE_TASK" "$GRAPH_MERGE_WORKFLOW" "$GRAPH_MERGE_POLICY"

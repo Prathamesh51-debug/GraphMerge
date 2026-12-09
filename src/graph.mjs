@@ -28,6 +28,25 @@ function cypherRows(rows) {
     .map(([key, value]) => key + ":" + JSON.stringify(value)).join(",") + "}").join(",") + "]";
 }
 
+export async function findInternalTaskPaths(directory, relate, nodes, edges) {
+  const store = join(directory, "task-entry.rl");
+  await command(relate, ["--database", store, `
+UNWIND ${cypherRows(nodes.map(({ kind }, index) => ({ kind, index })))} AS entry
+CREATE (:TaskEntry {index:entry.index, kind:entry.kind})
+`], directory);
+  await command(relate, ["--database", store, `
+UNWIND ${cypherRows(edges)} AS edge
+MATCH (parent:TaskEntry {index:edge.parent}), (child:TaskEntry {index:edge.index})
+CREATE (parent)-[:INVOKES]->(child)
+`], directory);
+  const { stdout } = await command(relate, ["--database", store, "--read-only", "--mode", "json", `
+MATCH path=(job:TaskEntry {kind:'job'})-[:INVOKES*2..10]->(:TaskEntry {kind:'task'})
+RETURN [entry IN nodes(path) | entry.index] AS trace
+ORDER BY job.index
+`], directory);
+  return JSON.parse(stdout).data.map(({ trace }) => ({ trace: trace.map((index) => nodes[index]) }));
+}
+
 export async function findBufMismatches(directory, relate, taskfile, pins, jobs) {
   const workspace = await mkdtemp(join(directory, "buf-pins-"));
   const store = join(workspace, "case.rl");
