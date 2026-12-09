@@ -13,7 +13,8 @@
     "test": "node --test",
     "verify:upstream": "node src/verify-upstream.mjs",
     "verify:action": "node scripts/verify-action.mjs",
-    "verify:formatter": "node scripts/verify-formatter.mjs"
+    "verify:formatter": "node scripts/verify-formatter.mjs",
+    "verify:controls": "node scripts/verify-controls.mjs"
   },
   "dependencies": {
     "yaml": "2.9.1"

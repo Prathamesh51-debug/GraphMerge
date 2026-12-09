@@ -164,6 +164,8 @@ npm run --silent verify:upstream
 
 The command checks the original Redpanda branches, the candidate merge, the landed revision and the upstream patch. For BirdNET-Go it checks five workflows before the regression, on the PR, after landing, and after the fix. It also checks whether the literal call appears directly in each affected GitHub job, so you can see what checking only the workflow file would miss. These paths describe configuration reachability. They do not establish that all affected jobs ran or failed upstream. The JSON output includes source paths and assertions over the exact expected findings. Set `RELATE_BIN` if Relate is outside PATH. For offline use, set `GRAPH_MERGE_REDPANDA_REPO` and `GRAPH_MERGE_BIRDNET_REPO` to absolute paths containing those commits.
 
+`npm run --silent verify:controls` replays two PR pairs under their configured Taskfile policies. FerretDB’s pair preserves integration compilation before the YugabyteDB test invocation. GoReleaser’s pair preserves `go mod tidy` before `go build` in its unchanged `ci` task. Both original heads and both combined trees pass these specific policies. The verifier prints the exact heads, merge bases and tree hashes. Set `GRAPH_MERGE_FERRETDB_REPO` and `GRAPH_MERGE_GORELEASER_REPO` to absolute paths for offline use.
+
 ```sh
 npm test
 ```
