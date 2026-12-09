@@ -39,12 +39,12 @@ export async function replayBirdnet({ relate, fixed }) {
     throw new Error("Could not fetch BirdNET-Go. Retry or set GRAPH_MERGE_BIRDNET_REPO.", { cause: error });
   }));
   const revision = birdnetEvidence.revisions[fixed ? "fixed" : "pr"];
-  const workflows = [];
-  for (const { file, title } of birdnetEvidence.workflows) {
-    const result = await checkCandidate({ repo, revision, task: birdnetEvidence.task, workflow: file, relate, policy: "task-entry" });
-    workflows.push({ title, file, status: result.status, violations: result.violations });
-  }
-  return { revision, workflows };
+  const result = await checkCandidate({ repo, revision, task: birdnetEvidence.task, relate, policy: "task-entry" });
+  const workflows = birdnetEvidence.workflows.map(({ file, title }) => ({
+    title, file, status: result.workflows.find((check) => check.file === file)?.status ?? "entry-unavailable",
+    violations: result.violations.filter(({ trace }) => trace[0].file === file),
+  }));
+  return { revision, workflows, status: result.status, checkedWorkflows: result.workflows.length };
 }
 
 export async function disposeBirdnet() {

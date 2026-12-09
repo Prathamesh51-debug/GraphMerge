@@ -5,8 +5,8 @@ inputs:
     description: Taskfile installer or root task to check.
     required: true
   workflow:
-    description: GitHub Actions workflow to check.
-    required: true
+    description: GitHub Actions workflow to check. Omit with task-entry to scan all committed workflows.
+    required: false
   policy:
     description: buf-version or task-entry.
     default: buf-version

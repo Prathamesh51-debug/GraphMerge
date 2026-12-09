@@ -11,6 +11,11 @@ export async function findManifest(git, revision) {
   return names[0];
 }
 
+export async function findWorkflows(git, revision) {
+  const { stdout } = await git("ls-tree", "-r", "-z", "--name-only", revision, "--", ".github/workflows/");
+  return stdout.split("\0").filter((file) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file));
+}
+
 export async function readGitYaml(git, revision, file, optional = false) {
   const { stdout: tree } = await git("ls-tree", revision, "--", file);
   if (!tree.trim() && optional) return undefined;

@@ -143,6 +143,7 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 .bn-options [aria-pressed="true"] { border-color: var(--blue); }
 .bn-trace { list-style: none; padding: 0 0 0 17px; margin: 0; border-left: 1px solid var(--line); }
 .bn-trace li { position: relative; display: grid; gap: 4px; padding: 10px 13px; margin: 8px 0; background: var(--panel); border-radius: 6px; animation: reveal-pins .36s ease-out both; animation-delay: calc(var(--hop) * 82ms); overflow-wrap: anywhere; }
+.bn-coverage { margin: 12px 20px 0; color: var(--quiet); font-size: 12px; }
 .bn-trace li::before { content: ""; position: absolute; left: -22px; top: 14px; width: 9px; height: 9px; background: var(--blue); border-radius: 50%; }
 .bn-kind, .bn-trace a { color: var(--quiet); font-size: 12px; }
 .bn-private code { color: var(--amber); }

@@ -3,6 +3,7 @@ const original = byId("birdnet-original");
 const fixed = byId("birdnet-fixed");
 const status = byId("birdnet-status");
 const error = byId("birdnet-error");
+const coverage = byId("birdnet-coverage");
 const board = byId("birdnet-board");
 const workflows = byId("birdnet-workflows");
 const inspector = byId("birdnet-inspector");
@@ -117,10 +118,12 @@ async function run(showFixed) {
     renderWorkflows(report);
     renderTrace();
     const count = report.workflows.reduce((sum, workflow) => sum + workflow.violations.length, 0);
-    const allClear = report.workflows.every(({ status }) => status === "covered");
+    const allClear = report.status === "covered";
     status.textContent = count ? `Relate found ${count} paths to the internal task.`
       : allClear ? `All ${report.workflows.length} workflows clear the check at the fixed commit.`
         : "Some workflows could not be resolved.";
+    coverage.textContent = `Scanned ${report.checkedWorkflows} workflows in this commit.`;
+    coverage.hidden = false;
   } catch (failure) {
     error.textContent = failure.message;
     error.hidden = false;

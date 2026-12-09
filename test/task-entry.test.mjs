@@ -45,4 +45,15 @@ test("trace a CI call through a shared action only when the called task is inter
   const unknown = await inspect();
   assert.equal(unknown.status, "inconclusive");
   assert.deepEqual(unknown.violations, []);
+
+  docs.set(workflow, { jobs: { matrix: {
+    strategy: { matrix: { include: [{ target: "prepare" }, { target: "test" }] } },
+    steps: [{ run: "# Select the build task\ntask ${{ matrix.target }}" }],
+  } } });
+  const matrixCall = await inspect();
+  assert.equal(matrixCall.status, "violation");
+  assert.deepEqual(matrixCall.violations.map(({ trace }) => trace.map(({ name }) => name)),
+    [["matrix", "task prepare", "prepare"]]);
+  docs.get(workflow).jobs.matrix.strategy.matrix.include[0].target = "${{ inputs.target }}";
+  assert.equal((await inspect()).status, "inconclusive");
 });

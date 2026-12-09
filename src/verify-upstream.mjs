@@ -77,7 +77,16 @@ async function verifyBirdnet(repo) {
     assert.equal(directCall, false);
     cases.push({ workflow, jobs: jobPaths.map(([job]) => job), directCall, checks });
   }
-  return { cases };
+  const candidate = (revision) => checkCandidate({ repo, revision, relate, task, policy: "task-entry" });
+  const original = await candidate(revisions.pr);
+  const fixed = await candidate(revisions.fixed);
+  assert.equal(original.status, "violation");
+  assert.equal(fixed.status, "covered");
+  assert.equal(original.violations.length, 7);
+  assert.deepEqual(original.workflows.filter(({ status }) => status === "violation").map(({ file }) => file).sort(),
+    birdnetEvidence.workflows.map(({ file }) => file).sort());
+  assert.equal(fixed.violations.length, 0);
+  return { cases, candidateChecks: { original, fixed } };
 }
 
 try {

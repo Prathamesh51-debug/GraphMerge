@@ -1,12 +1,28 @@
 import { findInternalTaskPaths } from "./graph.mjs";
 
-// Only standalone, literal calls from the checkout root are resolved.
+// Resolve standalone calls from the checkout root, including literal matrix entries.
 const taskLine = /^\s*(?:go\s+tool\s+)?task\s+(['"]?)([\w.-]+)\1\s*(?:#.*)?$/;
 const taskHint = /(?:^|[\s;&|])(?:go\s+tool\s+)?task\s+/;
+const matrixField = /\$\{\{\s*matrix\.([\w-]+)\s*\}\}/g;
 const localAction = /^\.\/([\w.-]+(?:\/[\w.-]+)*)\/?$/;
 const localWorkflow = /^\.\/(\.github\/workflows\/[\w.-]+\.ya?ml)$/;
 const atRoot = (cwd) => cwd === undefined || cwd === "." || cwd === "./"
   || (typeof cwd === "string" && /^\$\{\{\s*github\.workspace\s*\}\}$/.test(cwd));
+
+function taskCommands(script, matrix) {
+  const lines = script.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("#"));
+  if (lines.length !== 1) return [];
+  const [line] = lines;
+  const single = taskLine.exec(line);
+  if (single) return [single[2]];
+  const include = matrix?.include;
+  if (!Array.isArray(include) || include.length === 0 || include.length > 256 || Object.keys(matrix).length !== 1
+    || ![...line.matchAll(matrixField)].length) return [];
+  return include.map((entry) => taskLine.exec(line.replace(matrixField, (expression, field) => {
+    const value = entry && typeof entry === "object" && Object.hasOwn(entry, field) ? entry[field] : undefined;
+    return typeof value === "string" && /^[\w.-]+$/.test(value) ? value : expression;
+  }))?.[2]);
+}
 
 export async function checkTaskEntry({ directory, relate, manifestFile, read, task, workflow }) {
   const empty = (status) => ({ status, violations: [] });
@@ -32,15 +48,18 @@ export async function checkTaskEntry({ directory, relate, manifestFile, read, ta
     if (parent !== undefined) edges.push({ parent, index });
     return index;
   }
-  async function scan(steps, file, document, pointer, parent, cwd, ancestors) {
+  async function scan(steps, file, document, pointer, parent, cwd, ancestors, matrix) {
     for (const [index, step] of (Array.isArray(steps) ? steps : []).entries()) {
       if (typeof step?.run === "string") {
         const script = step.run.trim();
-        const command = /[\r\n]/.test(script) ? null : taskLine.exec(script);
-        if ((!command && taskHint.test(script) && (script.includes(task) || /\$|\{\{/.test(script))) ||
-          (command?.[2] === task && !atRoot(step["working-directory"] ?? cwd))) {
+        const commands = taskCommands(script, matrix);
+        const callsTarget = commands.includes(task);
+        const unresolved = !commands.length || commands.includes(undefined);
+        if ((unresolved && taskHint.test(script) && (script.includes(task) || /\$|\{\{/.test(script))) ||
+          (callsTarget && !atRoot(step["working-directory"] ?? cwd))) {
           unknown = true;
-        } else if (command?.[2] === task) {
+        }
+        if (callsTarget && atRoot(step["working-directory"] ?? cwd)) {
           calls++;
           const source = add({ kind: "call", name: `task ${task}`, file, line: document.line([...pointer, index, "run"]) }, parent);
           edges.push({ parent: source, index: target });
@@ -90,7 +109,8 @@ export async function checkTaskEntry({ directory, relate, manifestFile, read, ta
         await scanJobs(called, calledFile, node, [...ancestors, calledFile]);
       } else {
         await scan(value?.steps, file, document, [...pointer, "steps"], node,
-          value?.defaults?.run?.["working-directory"] ?? document.value?.defaults?.run?.["working-directory"], ancestors);
+          value?.defaults?.run?.["working-directory"] ?? document.value?.defaults?.run?.["working-directory"],
+          ancestors, value?.strategy?.matrix);
       }
     }
   }
