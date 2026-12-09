@@ -29,7 +29,8 @@ function cypherRows(rows) {
 }
 
 export async function findInternalTaskPaths(directory, relate, nodes, edges) {
-  const store = join(directory, "task-entry.rl");
+  const workspace = await mkdtemp(join(directory, "task-entry-"));
+  const store = join(workspace, "task-entry.rl");
   await command(relate, ["--database", store, `
 UNWIND ${cypherRows(nodes.map(({ kind }, index) => ({ kind, index })))} AS entry
 CREATE (:TaskEntry {index:entry.index, kind:entry.kind})

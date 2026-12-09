@@ -39,6 +39,7 @@ test("review compares the Buf action pin with a Taskfile.yaml include in each re
     relate: executable(process.env.RELATE_BIN, "relate") };
   const report = await reviewMerge(options);
   assert.equal(report.mergeOnly, true);
+  assert.deepEqual(report.findings, [{ status: "new", foundIn: { bases: [], left: false, right: false } }]);
   assert.deepEqual(Object.values(report.checks).map(({ status }) => status), ["unpinned", "covered", "unpinned", "violation"]);
   assert.deepEqual(report.checks.merged.violations, [{
     taskfile: { file: "taskfiles/format.yaml", line: 5, task: "format:bootstrap", version: "1.4.0" },
@@ -61,6 +62,11 @@ test("review compares the Buf action pin with a Taskfile.yaml include in each re
   await actions("          version: ${{ vars.BUF_VERSION }}\n");
   await git("commit", "-am", "Use an Actions variable");
   assert.equal((await reviewMerge({ ...options, left: "dynamic-pin" })).checks.merged.status, "inconclusive");
+  await git("switch", "upgrade");
+  await git("merge", "--no-edit", "ci-pin");
+  const existing = await reviewMerge({ ...options, left: "base" });
+  assert.equal(existing.mergeOnly, false);
+  assert.deepEqual(existing.findings, [{ status: "existing", foundIn: { bases: [], left: false, right: true } }]);
 });
 
 test("candidate annotations escape values from workflow job names", () => {

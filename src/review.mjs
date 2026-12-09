@@ -4,6 +4,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkBufVersion, validateBufPolicy } from "./buf-version.mjs";
 import { findManifest, readGitYaml } from "./git-yaml.mjs";
+import { checkTaskEntry } from "./task-entry.mjs";
 import { inspectRevision } from "./graph.mjs";
 import { command, executable, expandWorkflow } from "./workflow.mjs";
 
@@ -22,10 +23,12 @@ export async function listRepositoryBranches(input) {
 }
 
 export async function reviewMerge({
-  repo, base, left, right, entry, validate, publish, goArchive = false, bufVersion, bufVersionRepair, relate,
+  repo, base, left, right, entry, validate, publish, goArchive = false, bufVersion, bufVersionRepair, taskEntry, relate,
 }) {
-  if (bufVersion) validateBufPolicy(bufVersion);
-  if (!bufVersion && (!entry || (!goArchive && (![validate, publish].every(Boolean) || validate === publish)))) {
+  const workflowPolicy = bufVersion ?? taskEntry;
+  if (workflowPolicy) validateBufPolicy(workflowPolicy);
+  if (taskEntry?.task.includes(":")) throw new Error("Task entry checks require a root Taskfile task.");
+  if (!workflowPolicy && (!entry || (!goArchive && (![validate, publish].every(Boolean) || validate === publish)))) {
     throw new Error("Specify an entry task and distinct, exact validation and publish commands.");
   }
   const directory = await mkdtemp(join(tmpdir(), "graph-merge-review-"));
@@ -76,13 +79,14 @@ export async function reviewMerge({
       },
     };
     const references = [];
-    if (!bufVersion) {
+    if (!workflowPolicy) {
       for (const commit of commits) references.push(await workflow.inspect(commit));
     }
     async function check(revision) {
-      if (bufVersion) {
-        return checkBufVersion({
-          ...bufVersion, directory, relate, manifestFile: await findManifest(readObjects, revision),
+      if (workflowPolicy) {
+        const inspect = bufVersion ? checkBufVersion : checkTaskEntry;
+        return inspect({
+          ...workflowPolicy, directory, relate, manifestFile: await findManifest(readObjects, revision),
           read: (file) => readGitYaml(readObjects, revision, file, true),
         });
       }
@@ -126,6 +130,24 @@ export async function reviewMerge({
     const baseCheck = bases.length === 1 ? bases[0]
       : { status: statuses.size === 1 ? bases[0].status : "mixed" };
     const checks = { base: baseCheck, left: await check(leftId), right: await check(rightId), merged: await check(tree) };
+    const earlier = [...bases, checks.left, checks.right];
+    let findings;
+    if (workflowPolicy) {
+      const identity = (violation) => JSON.stringify(bufVersion
+        ? [violation.githubActions.job, violation.githubActions.step, violation.githubActions.version, violation.taskfile.version]
+        : violation.trace.map(({ kind, file, name }) => [kind, file, name]));
+      const known = earlier.map(({ violations }) => new Set(violations.map(identity)));
+      findings = checks.merged.violations.map((violation) => {
+        const key = identity(violation);
+        const foundIn = {
+          bases: bases.filter((_, index) => known[index].has(key)).map(({ revision }) => revision),
+          left: known[bases.length].has(key),
+          right: known[bases.length + 1].has(key),
+        };
+        const seen = foundIn.bases.length || foundIn.left || foundIn.right;
+        return { foundIn, status: seen ? "existing" : earlier.some(({ status }) => status === "inconclusive") ? "unknown" : "new" };
+      });
+    }
     let repair;
     if (bufVersion && bufVersionRepair) {
       const upstreamCommit = (await git(clone, "rev-parse", "--verify", "--end-of-options", `${bufVersionRepair}^{commit}`)).stdout.trim();
@@ -140,14 +162,14 @@ export async function reviewMerge({
       repair = { upstreamCommit, tree: repairedTree, check: await check(repairedTree) };
     }
     return {
-      ...(bufVersion ? { policy: "buf-version", ...bufVersion } : {
+      ...(workflowPolicy ? { policy: bufVersion ? "buf-version" : "task-entry", ...workflowPolicy } : {
         entry, ...(goArchive ? { policy: "go-archive", platform: "linux-arm64", scenario: "Go installation required" }
           : { validate, publish }),
       }), bases, mergedTree: tree,
       mergeOnly: checks.merged.status === "violation"
-        && [...bases, checks.left, checks.right].every(({ status }) =>
+        && earlier.every(({ status }) =>
           ["covered", "publish-unreachable", "entry-unavailable", "no-archive", "unpinned"].includes(status)),
-      checks, ...(repair ? { repair } : {}),
+      checks, ...(findings ? { findings } : {}), ...(repair ? { repair } : {}),
     };
   } catch (error) {
     failed = true;
@@ -165,16 +187,18 @@ export async function reviewMerge({
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const input = process.argv.slice(2);
   const bufVersion = input[4] === "--buf-version" ? { task: input[5], workflow: input[6] } : undefined;
-  const goArchive = !bufVersion && input[5] === "--go-archive";
+  const taskEntry = input[4] === "--task-entry" ? { task: input[5], workflow: input[6] } : undefined;
+  const goArchive = !bufVersion && !taskEntry && input[5] === "--go-archive";
   if (input.length !== 7 || (goArchive && input[6] !== "linux-arm64")) {
     console.error('Usage: npm run review -- REPO AUTO_OR_BASE LEFT RIGHT ENTRY "VALIDATE COMMAND" "PUBLISH COMMAND"');
     console.error("       npm run review -- REPO AUTO_OR_BASE LEFT RIGHT ENTRY --go-archive linux-arm64");
     console.error("       npm run review -- REPO AUTO_OR_BASE LEFT RIGHT --buf-version INSTALL_TASK WORKFLOW");
+    console.error("       npm run review -- REPO AUTO_OR_BASE LEFT RIGHT --task-entry TASK WORKFLOW");
     process.exitCode = 2;
   } else {
     const [repo, base, left, right, entry, validate, publish] = input;
     try {
-      const report = await reviewMerge({ repo, base, left, right, entry, validate, publish, goArchive, bufVersion,
+      const report = await reviewMerge({ repo, base, left, right, entry, validate, publish, goArchive, bufVersion, taskEntry,
         relate: executable(process.env.RELATE_BIN, "relate") });
       console.log(JSON.stringify(report, null, 2));
       process.exitCode = report.checks.merged.status === "violation" ? 1 : report.checks.merged.status === "covered" ? 0 : 2;

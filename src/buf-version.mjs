@@ -5,8 +5,9 @@ const literalVersion = (value) => typeof value === "string"
   && /^v?\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(value);
 
 export function validateBufPolicy({ task, workflow }) {
-  if (!/^[\w.-]+(?::[\w.-]+)*$/.test(task ?? "")
-    || !/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(workflow ?? "")) {
+  if (typeof task !== "string" || typeof workflow !== "string"
+    || !/^[\w.-]+(?::[\w.-]+)*$/.test(task)
+    || !/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(workflow)) {
     throw new Error("Specify a task name and a YAML file directly under .github/workflows.");
   }
 }

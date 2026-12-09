@@ -112,20 +112,25 @@ const server = createServer(async (request, response) => {
         return json(response, 403, { error: "Open the review form in this browser." });
       }
       try {
-        const { repo, left, right, entry, validate, publish } = await requestData(request);
+        const { repo, left, right, entry, validate, publish, workflow, policy = "publication" } = await requestData(request);
         const repository = await listRepositoryBranches(repo);
         if (path === "/api/repositories") return json(response, 200, repository);
         if (left === right || !repository.branches.includes(left) || !repository.branches.includes(right)) {
           throw new Error("Choose two different local branches.");
         }
-        if (![entry, validate, publish].every((value) => typeof value === "string" && value.trim() === value && value.length > 0)) {
-          throw new Error("Enter the entry task and both exact commands.");
+        if (!["publication", "buf-version", "task-entry", "go-archive"].includes(policy)) throw new Error("Choose a review policy.");
+        const fields = policy === "publication" ? [entry, validate, publish] : [entry];
+        if (!fields.every((value) => typeof value === "string" && value.trim() === value && value.length > 0)) {
+          throw new Error("Complete the fields for the selected policy.");
         }
         if (reviewing) return json(response, 409, { error: "A repository review is already running." });
         reviewing = true;
         try {
           return json(response, 200, await reviewMerge({
             repo: repository.repo, left: "refs/heads/" + left, right: "refs/heads/" + right, entry, validate, publish, relate,
+            bufVersion: policy === "buf-version" ? { task: entry, workflow } : undefined,
+            taskEntry: policy === "task-entry" ? { task: entry, workflow } : undefined,
+            goArchive: policy === "go-archive",
           }));
         } finally {
           reviewing = false;

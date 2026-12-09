@@ -51,6 +51,20 @@ repoForm.elements.repo.addEventListener("input", () => {
   alert.hidden = true;
 });
 branchForm.addEventListener("input", () => { result.hidden = true; message.textContent = ""; alert.hidden = true; });
+branchForm.elements.policy.addEventListener("change", () => {
+  const { value } = branchForm.elements.policy;
+  const workflow = ["buf-version", "task-entry"].includes(value);
+  for (const label of branchForm.querySelectorAll("[data-workflow], [data-publication]")) {
+    const visible = label.hasAttribute("data-workflow") ? workflow : value === "publication";
+    label.hidden = !visible;
+    label.querySelector("input").disabled = !visible;
+  }
+  document.getElementById("entry-label").textContent = value === "buf-version" ? "Buf installer task"
+    : value === "task-entry" ? "Root Taskfile task" : "Entry task";
+  branchForm.elements.entry.placeholder = ({
+    publication: "ci-retry", "buf-version": "proto:install-buf", "task-entry": "check-tensorflow", "go-archive": "setup-dev",
+  })[value];
+});
 
 repoForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -66,7 +80,7 @@ repoForm.addEventListener("submit", async (event) => {
       select.selectedIndex = index;
     }
     branchForm.hidden = false;
-    message.textContent = "Choose the branches and enter the exact commands to check.";
+    message.textContent = "Choose two branches and a review policy.";
   });
 });
 
@@ -82,9 +96,57 @@ branchForm.addEventListener("submit", async (event) => {
 
 const labels = { covered: "Validation precedes publish", violation: "Missing validation", "publish-unreachable": "No publish path",
   "entry-unavailable": "No entry task", inconclusive: "Inconclusive" };
+const policyLabels = {
+  "buf-version": { covered: "Buf pins match", violation: "Buf pin mismatch", unpinned: "No explicit pin", "entry-unavailable": "Workflow or pin unavailable" },
+  "task-entry": { covered: "Task call is public", violation: "Internal task called by CI", "entry-unavailable": "No matching call" },
+  "go-archive": { covered: "ARM64 archive selected", violation: "Incorrect Go archive", "no-archive": "No archive found" },
+};
+
+function renderPolicyEvidence(report, check, branches) {
+  function origin(index) {
+    const finding = report.findings?.[index];
+    if (!finding) return "";
+    const { bases, left, right } = finding.foundIn;
+    const names = [bases.length ? "merge base" : "", left ? branches.left : "", right ? branches.right : ""].filter(Boolean);
+    return names.length ? `Also found in ${names.join(", ")}`
+      : finding.status === "new" ? "Introduced by the merge" : "Earlier review was inconclusive";
+  }
+  if (report.policy === "buf-version") {
+    for (const [index, { taskfile, githubActions }] of check.violations.entries()) {
+      result.append(element("p", `${githubActions.job} pins ${githubActions.version} (${githubActions.file}:${githubActions.line}). `
+        + `${taskfile.task} sets ${taskfile.version} (${taskfile.file}:${taskfile.line}).`));
+      result.append(element("span", origin(index), "badge muted"));
+    }
+    for (const jobs of check.impact ?? []) result.append(element("p", `Downstream dependency — ${jobs.join(" → ")}`));
+  }
+  if (report.policy === "task-entry") {
+    for (const [index, { trace }] of check.violations.entries()) {
+      result.append(element("p", origin(index)));
+      const list = element("ol", undefined, "local-trace");
+      for (const { name, file, line } of trace) {
+        const item = element("li");
+        item.append(element("strong", name), element("code", line ? `${file}:${line}` : file));
+        list.append(item);
+      }
+      result.append(list);
+    }
+  }
+  if (report.policy === "go-archive") {
+    for (const archive of check.archives ?? []) {
+      result.append(element("p", archive.archive ? `Selected ${archive.archive} for Linux ARM64.`
+        : "Could not resolve the Go archive from this script."));
+    }
+  }
+}
+
 function render(report, branches) {
   const merged = report.checks.merged;
-  const title = report.mergeOnly ? "The merge introduces a path that skips validation"
+  const selectedLabels = policyLabels[report.policy];
+  const label = (status) => selectedLabels?.[status] ?? labels[status] ?? status;
+  const title = selectedLabels ? (report.mergeOnly ? `Merge-only finding — ${label(merged.status)}`
+    : report.findings?.length && report.findings.every(({ foundIn }) => foundIn.left || foundIn.right)
+      ? `Finding already present on a branch — ${label(merged.status)}` : label(merged.status))
+    : report.mergeOnly ? "The merge introduces a path that skips validation"
     : merged.status === "violation" ? "The merged workflow can publish without validation"
     : merged.status === "covered" ? "Validation precedes publication"
     : merged.status === "inconclusive" ? "Templates or cached validation prevent a definite result"
@@ -99,11 +161,12 @@ function render(report, branches) {
     .map(([id, title]) => ({ title, check: report.checks[id] }));
   for (const { title: name, check } of [...baseChecks, ...branchChecks]) {
     const item = element("div");
-    item.append(element("strong", name), element("span", labels[check.status], `badge ${check.status === "violation" ? "warning" : check.status === "covered" ? "good" : "muted"}`));
+    item.append(element("strong", name), element("span", label(check.status), `badge ${check.status === "violation" ? "warning" : check.status === "covered" ? "good" : "muted"}`));
     comparisons.append(item);
   }
   result.replaceChildren(element("h3", title), comparisons);
-  for (const violation of merged.violations) {
+  if (selectedLabels) renderPolicyEvidence(report, merged, branches);
+  for (const violation of selectedLabels ? [] : merged.violations) {
     const list = element("ol", undefined, "local-trace");
     for (const event of violation.trace) {
       const item = element("li");

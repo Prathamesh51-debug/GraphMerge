@@ -69,9 +69,16 @@
         <fieldset class="review-fields">
           <label>First branch <select name="left" required></select></label>
           <label>Second branch <select name="right" required></select></label>
-          <label>Entry task <input name="entry" required placeholder="ci-retry"></label>
-          <label>Validation command <input name="validate" required placeholder="node steps.mjs validate"></label>
-          <label>Publish command <input name="publish" required placeholder="node steps.mjs publish"></label>
+          <label>Policy <select name="policy">
+            <option value="publication">Validation before publish</option>
+            <option value="buf-version">Buf version alignment</option>
+            <option value="task-entry">CI calls to an internal task</option>
+            <option value="go-archive">Go installer on Linux ARM64</option>
+          </select></label>
+          <label><span id="entry-label">Entry task</span> <input name="entry" required placeholder="ci-retry"></label>
+          <label data-workflow hidden>Actions workflow <input name="workflow" disabled required placeholder=".github/workflows/ci.yml"></label>
+          <label data-publication>Validation command <input name="validate" required placeholder="node steps.mjs validate"></label>
+          <label data-publication>Publish command <input name="publish" required placeholder="node steps.mjs publish"></label>
           <button class="button primary" type="submit">Review merge</button>
         </fieldset>
       </form>

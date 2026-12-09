@@ -42,7 +42,7 @@ The report example uses synthetic data and illustrates a merge-only failure. The
 
 ## Review a local merge
 
-In the live demo, select **Review local branches**, enter the absolute path to a local Git working tree, and load its branches. Choose two branches and enter the entry task and exact validation and publish commands. The review uses Git's common merge base and highlights each Taskfile command on the resulting path.
+In the live demo, select **Review local branches**, enter the absolute path to a local Git working tree, and load its branches. Choose two branches and a policy. The form supports validation order, Buf version alignment, CI calls to internal tasks, and Linux ARM64 Go installer selection. For the two CI policies, enter the Taskfile task and the Actions workflow path. Findings show whether the same mismatch or dependency path appeared on either original branch or the merge base.
 
 Use the command below to compare a common base and two local Git branches. Substitute a repository path, the actual branch names, the entry task name, and the full literal commands that your workflow uses for validation and publication.
 
