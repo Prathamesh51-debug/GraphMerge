@@ -6,11 +6,11 @@ import { birdnetEvidence, disposeBirdnet, replayBirdnet } from "./birdnet.mjs";
 import { policyQuery } from "./graph.mjs";
 import { disposeRedpanda, redpandaEvidence, replayRedpanda } from "./redpanda.mjs";
 import { listRepositoryBranches, reviewMerge } from "./review.mjs";
-import { checkTools, executable } from "./workflow.mjs";
+import { executable, toolVersion } from "./workflow.mjs";
 
 const task = executable(process.argv[2] ?? process.env.TASK_BIN, "task");
 const relate = executable(process.argv[3] ?? process.env.RELATE_BIN, "relate");
-const versions = checkTools(task, relate);
+const versions = { git: toolVersion("Git", "git"), relate: toolVersion("Relate", relate) };
 const port = Number(process.env.GRAPH_MERGE_PORT ?? 4173);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Choose a port between 1024 and 65535.");
 const sessions = new Map();
@@ -143,6 +143,11 @@ const server = createServer(async (request, response) => {
     if (request.method === "POST" && path === "/api/session") {
       if (session?.loading || session?.demo?.busy) {
         return json(response, 409, { error: "Let the current run finish before resetting." });
+      }
+      try {
+        toolVersion("Go Task", task);
+      } catch {
+        return json(response, 422, { error: "Install Go Task or restart with TASK_BIN set to run the report workflow." });
       }
       for (const [id, candidate] of sessions) {
         if (!candidate.loading && !candidate.demo.busy && Date.now() - candidate.updated > maxAge) {

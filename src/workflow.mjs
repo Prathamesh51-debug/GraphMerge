@@ -17,16 +17,14 @@ export async function command(tool, args, cwd, extra = {}) {
   return exec(tool, args, { cwd, timeout: 15_000, windowsHide: true, maxBuffer: 1024 * 1024, ...extra });
 }
 
-export function checkTools(task, relate) {
-  return Object.fromEntries([["git", "git"], ["task", task], ["relate", relate]].map(([name, path]) => {
-    try {
-      return [name, execFileSync(path, ["--version"], {
-        timeout: 5_000, encoding: "utf8", windowsHide: true,
-      }).trim().split(/\r?\n/)[0]];
-    } catch {
-      throw new Error(`Install ${name === "task" ? "Go Task" : name} or set its executable path in the launch command.`);
-    }
-  }));
+export function toolVersion(name, path) {
+  try {
+    return execFileSync(path, ["--version"], {
+      timeout: 5_000, encoding: "utf8", windowsHide: true,
+    }).trim().split(/\r?\n/)[0];
+  } catch {
+    throw new Error(`Install ${name} or set its executable path in the launch command.`);
+  }
 }
 
 export async function createWorkflow() {

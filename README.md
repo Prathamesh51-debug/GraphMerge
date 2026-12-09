@@ -4,14 +4,16 @@ Graph Merge reviews changes that pass CI separately and break a workflow when co
 
 ## Run locally
 
-Install [Node.js 24](https://nodejs.org/), [Git](https://git-scm.com/), [Go Task 3.55.0](https://github.com/go-task/task/releases/tag/v3.55.0), and [Relate 1.5.0](https://github.com/relatedb/relate/releases/tag/v1.5.0). The demo uses these tools from your PATH.
+With [Node.js 24](https://nodejs.org/) and [Git](https://git-scm.com/), run:
 
 ```sh
 npm ci
-npm start
+npm run demo
 ```
 
-Open [the local demo](http://127.0.0.1:4173). If Task and Relate are in a different directory, supply their executable paths as arguments.
+Open [the local demo](http://127.0.0.1:4173). The first run downloads the [Relate 1.5.0 release binary](https://github.com/relatedb/relate/releases/tag/v1.5.0), verifies its SHA-256 digest, and keeps it in the checkout’s ignored `.relate/` directory. The launcher supports macOS and Linux x64 and ARM64, and Windows x64. To use an existing Relate installation, set `RELATE_BIN` or run `npm start` with Relate on PATH.
+
+Install [Go Task 3.55.0](https://github.com/go-task/task/releases/tag/v3.55.0) for the report workflow and its tests. If Task and Relate are in a different directory, supply their executable paths as arguments.
 
 ```powershell
 npm start -- C:\tools\task.exe C:\tools\relate.exe

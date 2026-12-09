@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node src/server.mjs",
+    "demo": "node scripts/start-demo.mjs",
     "review": "node src/review.mjs",
     "test": "node --test",
     "verify:upstream": "node src/verify-upstream.mjs",
