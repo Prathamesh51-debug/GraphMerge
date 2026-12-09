@@ -28,6 +28,48 @@ function cypherRows(rows) {
     .map(([key, value]) => key + ":" + JSON.stringify(value)).join(",") + "}").join(",") + "]";
 }
 
+export async function traceSyntaxReview({ directory, relate, checks, gates }) {
+  const database = join(directory, "syntax.rl");
+  const write = (cypher) => command(relate, ["--database", database, cypher], directory);
+  const query = async (cypher) => JSON.parse((await command(relate,
+    ["--database", database, "--read-only", "--mode", "json", cypher], directory)).stdout).data;
+  await write(`
+UNWIND ${cypherRows(checks)} AS check
+CREATE (:SourceRevision {role:check.role, revision:check.revision, status:check.status,
+                        line:check.line, message:check.message})
+`);
+  await write(`
+MATCH (combined:SourceRevision {role:'combined'}), (branch:SourceRevision)
+WHERE branch.role IN ['left', 'right']
+CREATE (combined)-[:COMBINES]->(branch)
+`);
+  const introduced = await query(`
+MATCH (combined:SourceRevision {role:'combined', status:'violation'})-[:COMBINES]->(left:SourceRevision {role:'left', status:'covered'}),
+      (combined)-[:COMBINES]->(right:SourceRevision {role:'right', status:'covered'})
+RETURN combined.line AS line, combined.message AS message
+`);
+  if (!gates.length) return { introduced, queue: [] };
+  await write(`
+UNWIND ${cypherRows(gates)} AS gate
+MERGE (aggregate:ActionsJob {name:gate.aggregate})
+MERGE (dependency:ActionsJob {name:gate.dependency})
+CREATE (dependency)-[:REQUIRED_BY]->(aggregate)
+MERGE (aggregate)-[:USES_STATUS_CHECK]->(:WorkflowGate {
+  file:gate.file, statusLine:gate.statusLine, failureLine:gate.failureLine, passLine:gate.passLine,
+  readsFailureOnMergeGroup:false, passesOnMergeGroup:true, sameOnBothHeads:gate.sameOnBothHeads
+})
+`);
+  const queue = await query(`
+MATCH (dependency:ActionsJob)-[:REQUIRED_BY]->(aggregate:ActionsJob)-[:USES_STATUS_CHECK]->(gate:WorkflowGate)
+WHERE gate.readsFailureOnMergeGroup = false AND gate.passesOnMergeGroup = true
+RETURN dependency.name AS dependency, aggregate.name AS aggregate, gate.file AS file,
+       gate.statusLine AS statusLine, gate.failureLine AS failureLine, gate.passLine AS passLine,
+       gate.sameOnBothHeads AS sameOnBothHeads
+ORDER BY aggregate, dependency
+`);
+  return { introduced, queue };
+}
+
 export async function findInternalTaskPaths(directory, relate, nodes, edges) {
   const workspace = await mkdtemp(join(directory, "task-entry-"));
   const store = join(workspace, "task-entry.rl");

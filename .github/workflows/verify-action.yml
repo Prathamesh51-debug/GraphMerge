@@ -26,3 +26,5 @@ jobs:
         run: bash -eo pipefail scripts/install-action.sh
       - name: Replay the Redpanda merge and BirdNET-Go regressions
         run: npm run --silent verify:action
+      - name: Replay Oppia’s exact merge-queue regression
+        run: npm run --silent verify:oppia

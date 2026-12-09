@@ -16,11 +16,17 @@ export async function findWorkflows(git, revision) {
   return stdout.split("\0").filter((file) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file));
 }
 
-export async function readGitYaml(git, revision, file, optional = false) {
+export async function readGitText(git, revision, file, optional = false) {
   const { stdout: tree } = await git("ls-tree", revision, "--", file);
   if (!tree.trim() && optional) return undefined;
-  if (blob.exec(tree.trimEnd())?.[1] !== file) throw new Error(`Expected a committed regular YAML file at ${file}.`);
+  if (blob.exec(tree.trimEnd())?.[1] !== file) throw new Error(`Expected a committed regular file at ${file}.`);
   const { stdout } = await git("show", `${revision}:${file}`);
+  return stdout;
+}
+
+export async function readGitYaml(git, revision, file, optional = false) {
+  const stdout = await readGitText(git, revision, file, optional);
+  if (stdout === undefined) return undefined;
   const lineCounter = new LineCounter();
   const document = parseDocument(stdout, { lineCounter });
   if (document.errors.length) throw new Error(`Invalid YAML in ${file}.`);

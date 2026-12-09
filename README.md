@@ -166,6 +166,20 @@ The command checks the original Redpanda branches, the candidate merge, the land
 
 `npm run --silent verify:controls` replays two PR pairs under their configured Taskfile policies. FerretDB’s pair preserves integration compilation before the YugabyteDB test invocation. GoReleaser’s pair preserves `go mod tidy` before `go build` in its unchanged `ci` task. Both original heads and both combined trees pass these specific policies. The verifier prints the exact heads, merge bases and tree hashes. Set `GRAPH_MERGE_FERRETDB_REPO` and `GRAPH_MERGE_GORELEASER_REPO` to absolute paths for offline use.
 
+### Verify Oppia’s merge-queue regression
+
+`npm run --silent verify:oppia` reproduces the exact landed tree of Oppia [PR #27505](https://github.com/oppia/oppia/pull/27505) by merging its original head into the first landed squash, [PR #27597](https://github.com/oppia/oppia/pull/27597). Both original PR heads pass the syntax check. The combined tree redeclares `blogUrl` at line 216, and [the upstream fix](https://github.com/oppia/oppia/pull/27811) clears it. This uses syntax-only validation of committed source without executing or type-checking it. The maintainers recorded the acceptance failures in [issue #27814](https://github.com/oppia/oppia/issues/27814).
+
+Relate separately traces a declared job dependency to the workflow’s aggregate status check. Oppia’s queue executes a success step while skipping its ordinary failure propagation. The workflow was already identical on both original heads. The replay reports the line where its YAML parser lost coverage in a later job, and traces only complete jobs parsed before that line.
+
+To run the same comparison on another committed ECMAScript module:
+
+```sh
+npm run review:syntax -- REPO LEFT_SHA RIGHT_SHA CANDIDATE_SHA SOURCE_FILE [WORKFLOW_FILE] [FIX_SHA]
+```
+
+Use full Git object IDs and a repository-relative `.mjs`, `.ts`, or `.mts` path. The candidate may be a commit or a Git tree. The check accepts TypeScript syntax Node.js can strip. It exits 1 for a syntax failure and 2 when it cannot verify the candidate. The optional workflow analysis recognizes the specific queue guard pattern above, with a dependency, an aggregate running `always()`, a status read and failure step disabled for `merge_group`, and an unconditional success within that event. For offline Oppia verification, set `GRAPH_MERGE_OPPIA_REPO` to an absolute repository path.
+
 ```sh
 npm test
 ```
