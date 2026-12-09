@@ -1,0 +1,51 @@
+name: Graph Merge
+description: Check the exact GitHub merge candidate for mismatched Taskfile and Actions Buf versions.
+inputs:
+  task:
+    description: Taskfile task containing vars.BUF_VERSION.
+    required: true
+  workflow:
+    description: GitHub Actions workflow containing bufbuild/buf-action steps.
+    required: true
+  repository-path:
+    description: Path to the checked-out candidate repository.
+    default: .
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      with:
+        node-version: '24'
+        package-manager-cache: false
+    - name: Install Graph Merge and Relate
+      shell: bash
+      env:
+        GRAPH_MERGE_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        if [[ "$RUNNER_OS" != Linux || "$RUNNER_ARCH" != X64 ]]; then
+          echo "::error::Graph Merge requires a Linux x64 runner."
+          exit 2
+        fi
+        npm ci --ignore-scripts --prefix "$GRAPH_MERGE_ACTION_PATH"
+        bin="$(mktemp -d "$RUNNER_TEMP/graph-merge-bin.XXXXXX")"
+        curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+          https://github.com/relatedb/relate/releases/download/v1.5.0/relate-linux-amd64 \
+          --output "$bin/relate"
+        echo "fc4eec69a6bd1d6ece7a08fb058171d932aeee0ab4c53b6b8be194263a59dd1c  $bin/relate" | sha256sum --check
+        chmod +x "$bin/relate"
+        echo "RELATE_BIN=$bin/relate" >> "$GITHUB_ENV"
+    - name: Review the candidate
+      shell: bash
+      env:
+        GRAPH_MERGE_ACTION_PATH: ${{ github.action_path }}
+        GRAPH_MERGE_REPO: ${{ inputs.repository-path }}
+        GRAPH_MERGE_TASK: ${{ inputs.task }}
+        GRAPH_MERGE_WORKFLOW: ${{ inputs.workflow }}
+      run: |
+        case "$GITHUB_EVENT_NAME" in
+          pull_request|merge_group) ;;
+          *) echo "::error::Graph Merge requires a pull_request or merge_group event."; exit 2 ;;
+        esac
+        node "$GRAPH_MERGE_ACTION_PATH/src/check.mjs" "$GRAPH_MERGE_REPO" "$GITHUB_SHA" \
+          "$GRAPH_MERGE_TASK" "$GRAPH_MERGE_WORKFLOW"

@@ -173,6 +173,8 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 .rp-jobs li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--quiet); }
 .rp-jobs code { color: var(--result-accent); }
 .rp-jobs li span { color: var(--ink); margin-left: auto; }
+.rp-impact { display: grid; gap: 6px; margin-top: 13px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; }
+.rp-impact code { color: var(--result-accent); overflow-wrap: anywhere; }
 .rp-flow[data-phase="merged"] .rp-result { --result-accent: var(--amber); border-color: #74604c; }
 .rp-flow[data-phase="repaired"] .rp-result { --result-accent: var(--green); border-color: #487365; }
 .rp-flow[data-phase="merged"] .rp-join { --join-color: var(--amber); }

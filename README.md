@@ -74,6 +74,33 @@ npm run review -- ../project auto ci-pin proto-upgrade --buf-version proto:insta
 
 This policy resolves the specified task through local namespaced Taskfile includes and compares its literal `vars.BUF_VERSION` with the `with.version` inputs on direct `bufbuild/buf-action` steps in the specified workflow. The report includes each pin's file, line, and job. An omitted pin is reported as unpinned, and version expressions are inconclusive. Exit code 1 means an explicit pin differs, 0 means every detected pin matches, and 2 means review could not establish a match.
 
+## Run as a GitHub check
+
+Add the following job to a workflow in the repository you want to review. Use the full commit SHA of the Graph Merge revision you have verified in place of `GRAPH_MERGE_COMMIT_SHA`.
+
+```yaml
+name: Graph Merge
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+permissions:
+  contents: read
+jobs:
+  graph-merge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: Prathamesh51-debug/GraphMerge@GRAPH_MERGE_COMMIT_SHA
+        with:
+          task: proto:install-buf
+          workflow: .github/workflows/buf.yml
+```
+
+Use the default checkout associated with the event so the check reads GitHub’s candidate SHA. The Action reads committed YAML without executing the candidate’s Taskfile, reports explicit mismatches as file annotations, and fails the check when pins are missing or cannot be evaluated. Relate also traces declared `needs` relationships from each mismatched job to jobs that depend on it. These paths describe workflow dependencies, which can be subject to runtime conditions. The Action installs the checksum-pinned Relate 1.5.0 release on Linux x64. Configure the job as a required check in GitHub to enforce it.
+
 ## Verify
 
 ```sh

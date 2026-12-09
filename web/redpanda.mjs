@@ -125,6 +125,12 @@ function renderReview(report, repaired) {
     jobs.append(job);
   }
   result.replaceChildren(description, compare, jobs);
+  if (current.impact?.length) {
+    const paths = element("div", "rp-impact");
+    paths.append(element("strong", "", "Downstream dependencies"));
+    for (const jobs of current.impact) paths.append(element("code", "", jobs.join(" → ")));
+    result.append(paths);
+  }
   flow.dataset.phase = repaired ? "repaired" : "merged";
   showStage(repaired ? 2 : 1, repaired);
   evidence.hidden = false;

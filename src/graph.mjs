@@ -28,17 +28,17 @@ function cypherRows(rows) {
     .map(([key, value]) => key + ":" + JSON.stringify(value)).join(",") + "}").join(",") + "]";
 }
 
-export async function findBufMismatches(directory, relate, taskfile, pins) {
+export async function findBufMismatches(directory, relate, taskfile, pins, jobs) {
   const workspace = await mkdtemp(join(directory, "buf-pins-"));
   const store = join(workspace, "case.rl");
   const rows = pins.map(({ version }, index) => ({
-    index, version: version.replace(/^v/, ""),
+    index, job: pins[index].job, version: version.replace(/^v/, ""),
   }));
   await command(relate, ["--database", store, `
 CREATE (task:BufInstaller {version:${JSON.stringify(taskfile.version.replace(/^v/, ""))}})
 WITH task
 UNWIND ${cypherRows(rows)} AS pin
-CREATE (task)-[:REQUIRES_SAME_BUF_VERSION]->(:BufAction {index:pin.index, version:pin.version})
+CREATE (task)-[:REQUIRES_SAME_BUF_VERSION]->(:BufAction {index:pin.index, job:pin.job, version:pin.version})
 `], workspace);
   const { stdout } = await command(relate, ["--database", store, "--read-only", "--mode", "json", `
 MATCH (task:BufInstaller)-[:REQUIRES_SAME_BUF_VERSION]->(action:BufAction)
@@ -46,7 +46,29 @@ WHERE task.version <> action.version
 RETURN action.index AS index
 ORDER BY action.index
 `], workspace);
-  return JSON.parse(stdout).data.map(({ index }) => ({ taskfile, githubActions: pins[index] }));
+  const violations = JSON.parse(stdout).data.map(({ index }) => ({ taskfile, githubActions: pins[index] }));
+  const edges = Object.entries(jobs).flatMap(([job, definition]) => {
+    const needs = typeof definition?.needs === "string" ? [definition.needs] : definition?.needs;
+    return Array.isArray(needs) ? needs.filter((name) => typeof name === "string" && Object.hasOwn(jobs, name))
+      .map((dependency) => ({ job, dependency })) : [];
+  });
+  if (!violations.length || !edges.length) return { violations, impact: [] };
+  await command(relate, ["--database", store, `
+UNWIND ${cypherRows(edges)} AS edge
+MERGE (job:ActionsJob {name:edge.job})
+MERGE (dependency:ActionsJob {name:edge.dependency})
+MERGE (dependency)-[:REQUIRED_BY]->(job)
+`], workspace);
+  const { stdout: paths } = await command(relate, ["--database", store, "--read-only", "--mode", "json", `
+MATCH (task:BufInstaller)-[:REQUIRES_SAME_BUF_VERSION]->(action:BufAction), (source:ActionsJob)
+WHERE task.version <> action.version AND source.name = action.job
+MATCH path=(source)-[:REQUIRED_BY*1..8]->(dependent:ActionsJob)
+WHERE dependent <> source
+RETURN DISTINCT [job IN nodes(path) | job.name] AS jobs
+ORDER BY size(jobs), jobs
+LIMIT 40
+`], workspace);
+  return { violations, impact: JSON.parse(paths).data.map((path) => path.jobs) };
 }
 
 function atSources({ declarations }) {

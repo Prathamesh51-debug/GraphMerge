@@ -4,6 +4,13 @@ import { findBufMismatches } from "./graph.mjs";
 const literalVersion = (value) => typeof value === "string"
   && /^v?\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(value);
 
+export function validateBufPolicy({ task, workflow }) {
+  if (!/^[\w.-]+(?::[\w.-]+)*$/.test(task ?? "")
+    || !/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(workflow ?? "")) {
+    throw new Error("Specify a task name and a YAML file directly under .github/workflows.");
+  }
+}
+
 export async function checkBufVersion({ manifestFile, read, task, workflow, directory, relate }) {
   if (!manifestFile) return { status: "entry-unavailable", violations: [] };
   const parts = task.split(":");
@@ -28,7 +35,8 @@ export async function checkBufVersion({ manifestFile, read, task, workflow, dire
   const taskfile = { file, line: manifest.line(versionPath), task, version };
   const workflowDocument = await read(workflow);
   if (!workflowDocument) return { status: "entry-unavailable", taskfile, violations: [] };
-  const pins = Object.entries(workflowDocument.value?.jobs ?? {}).flatMap(([job, definition]) =>
+  const jobs = workflowDocument.value?.jobs ?? {};
+  const pins = Object.entries(jobs).flatMap(([job, definition]) =>
     (Array.isArray(definition?.steps) ? definition.steps : []).flatMap((step, index) => {
       if (typeof step?.uses !== "string" || !/^bufbuild\/buf-action@/i.test(step.uses)) return [];
       const version = step.with?.version;
@@ -40,9 +48,10 @@ export async function checkBufVersion({ manifestFile, read, task, workflow, dire
     }));
   if (!pins.length) return { status: "entry-unavailable", taskfile, pins, violations: [] };
   const explicit = pins.filter(({ version }) => literalVersion(version));
-  const violations = explicit.length ? await findBufMismatches(directory, relate, taskfile, explicit) : [];
+  const { violations, impact } = explicit.length ? await findBufMismatches(directory, relate, taskfile, explicit, jobs)
+    : { violations: [], impact: [] };
   const status = violations.length ? "violation"
     : pins.some(({ version }) => version !== undefined && !literalVersion(version)) ? "inconclusive"
       : explicit.length === pins.length ? "covered" : "unpinned";
-  return { status, taskfile, pins, violations };
+  return { status, taskfile, pins, violations, impact };
 }
