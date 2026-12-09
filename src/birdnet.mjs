@@ -24,16 +24,17 @@ export const birdnetEvidence = {
 };
 let download;
 
-export function fetchBirdnetRepository() {
+export function fetchBirdnetRepository(revisions = birdnetEvidence.revisions) {
   return fetchUpstreamRepository({
-    name: "birdnet", url: `${upstream}.git`, depth: 14, revisions: birdnetEvidence.revisions,
+    name: "birdnet", url: `${upstream}.git`, depth: 1, revisions, blobless: true,
   });
 }
 
 export async function replayBirdnet({ relate, fixed }) {
   const local = process.env.GRAPH_MERGE_BIRDNET_REPO;
   if (local && !isAbsolute(local)) throw new Error("Set GRAPH_MERGE_BIRDNET_REPO to an absolute path.");
-  const repo = local || await (download ??= fetchBirdnetRepository().catch((error) => {
+  const { pr, fixed: fixedCommit } = birdnetEvidence.revisions;
+  const repo = local || await (download ??= fetchBirdnetRepository({ pr, fixed: fixedCommit }).catch((error) => {
     download = undefined;
     throw new Error("Could not fetch BirdNET-Go. Retry or set GRAPH_MERGE_BIRDNET_REPO.", { cause: error });
   }));

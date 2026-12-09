@@ -7,7 +7,7 @@ export function removeUpstreamRepository(directory) {
   return rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
 }
 
-export async function fetchUpstreamRepository({ name, url, depth, revisions }) {
+export async function fetchUpstreamRepository({ name, url, depth, revisions, blobless = false }) {
   const directory = await mkdtemp(join(tmpdir(), `graph-merge-${name}-`));
   const git = (...args) => command("git", args, directory, {
     timeout: 120_000,
@@ -16,11 +16,15 @@ export async function fetchUpstreamRepository({ name, url, depth, revisions }) {
   try {
     await git("init", "--bare");
     const refs = Object.entries(revisions).map(([label, commit]) => `${commit}:refs/heads/${label}`);
-    await git("fetch", `--depth=${depth}`, "--no-tags", url, ...refs);
+    if (blobless) await git("remote", "add", "origin", url);
+    await git("fetch", `--depth=${depth}`, "--no-tags",
+      ...(blobless ? ["--filter=blob:none", "origin"] : [url]), ...refs);
     await git("symbolic-ref", "HEAD", `refs/heads/${Object.keys(revisions)[0]}`);
     return directory;
   } catch (error) {
-    await removeUpstreamRepository(directory);
+    await removeUpstreamRepository(directory).catch((cleanupError) => {
+      process.emitWarning(`Could not clean up the interrupted upstream fetch: ${cleanupError.code}`);
+    });
     throw error;
   }
 }
