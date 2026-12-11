@@ -3,37 +3,60 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#151b2b">
+  <meta name="theme-color" content="#f4f0e7">
   <title>BirdNET-Go replay · Graph Merge</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/birdnet.mjs"></script>
 </head>
-<body>
+<body class="theater">
   <header class="topbar">
     <div class="identity"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><strong>Graph Merge</strong></div>
-    <nav class="top-actions" aria-label="Demos"><a href="/">Redpanda replay</a><a href="/oppia">Oppia queue replay</a><a href="/report">Report workflow</a><a href="/report#local-review">Review local branches</a></nav>
+    <nav class="top-actions" aria-label="Demos"><a href="/cases">Case library</a><a href="/redpanda">Redpanda</a><a href="/birdnet" aria-current="page">BirdNET-Go</a><a href="/oppia">Oppia</a><a href="/report">Report workflow</a><a href="/report#local-review">Review local branches</a></nav>
   </header>
   <main class="birdnet">
     <section class="intro" aria-labelledby="headline">
       <div>
         <p class="context"><a href="https://github.com/tphakala/birdnet-go">BirdNET-Go</a></p>
-        <h1 id="headline">One Taskfile flag.<br>Five workflows at risk.</h1>
-        <p class="intro-copy">Follow the calls from a GitHub Actions job to the internal task it can no longer invoke.</p>
+        <h1 id="headline">One matching line.<br><span>Which jobs call it?</span></h1>
+        <p class="intro-copy">Run grep on the original PR, then trace the GitHub Actions jobs that reach the same internal task.</p>
         <div class="artifacts" id="birdnet-records"></div>
       </div>
     </section>
     <section class="review" aria-labelledby="birdnet-title">
       <div class="toolbar">
-        <div><h2 id="birdnet-title">Trace CI task calls</h2><p id="birdnet-status" role="status">Loading upstream revisions…</p></div>
+        <div><h2 id="birdnet-title">Compare grep and Relate on the original PR</h2><p id="birdnet-status" role="status">Loading upstream revisions…</p></div>
         <div class="controls">
-          <button class="button primary" id="birdnet-original" disabled>Inspect original PR</button>
           <button class="button secondary" id="birdnet-fixed" disabled>Check upstream fix</button>
         </div>
       </div>
       <p class="error" id="birdnet-error" role="alert" hidden></p>
+      <div class="bn-compare">
+        <section aria-labelledby="bn-grep-title">
+          <div class="comparison-heading"><h3 id="bn-grep-title">Literal search</h3><button class="button primary" id="birdnet-grep" disabled>Run grep</button></div>
+          <p>Search <code>.github</code> for <code>task check-tensorflow</code>.</p>
+          <div id="birdnet-grep-result" class="bn-comparison-result" role="status" hidden>
+            <strong id="birdnet-grep-count"></strong>
+            <pre><code id="birdnet-grep-output"></code></pre>
+            <details>
+              <summary>Show exact command</summary>
+              <pre><code id="birdnet-grep-command"></code></pre>
+            </details>
+          </div>
+        </section>
+        <section aria-labelledby="bn-relate-title">
+          <div class="comparison-heading"><h3 id="bn-relate-title">Connected paths</h3><button class="button secondary" id="birdnet-original" disabled>Trace with Relate</button></div>
+          <p>Follow CI jobs through actions and Task calls.</p>
+          <div id="birdnet-graph-summary" class="bn-comparison-result" hidden>
+            <strong id="birdnet-graph-count"></strong>
+          </div>
+        </section>
+      </div>
       <p class="bn-coverage" id="birdnet-coverage" hidden></p>
       <div class="bn-layout" id="birdnet-board" aria-busy="true">
-        <div class="bn-workflows" id="birdnet-workflows" aria-label="Reviewed workflows"></div>
+        <section class="bn-caller-list" aria-labelledby="birdnet-callers">
+          <h3 id="birdnet-callers">CI workflows</h3>
+          <div class="bn-workflows" id="birdnet-workflows"></div>
+        </section>
         <section class="bn-inspector" id="birdnet-inspector" aria-label="Source path">
           <div class="rp-wait"><h3>Awaiting inspection</h3><p>Graph Merge reads the original commit and asks Relate which CI jobs can reach the internal task.</p></div>
         </section>

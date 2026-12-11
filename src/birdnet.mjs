@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path";
 import { checkCandidate } from "./check.mjs";
 import { fetchUpstreamRepository, removeUpstreamRepository } from "./upstream-repository.mjs";
+import { command } from "./workflow.mjs";
 
 const upstream = "https://github.com/tphakala/birdnet-go";
 export const birdnetEvidence = {
@@ -30,14 +31,33 @@ export function fetchBirdnetRepository(revisions = birdnetEvidence.revisions) {
   });
 }
 
-export async function replayBirdnet({ relate, fixed }) {
+async function birdnetRepository() {
   const local = process.env.GRAPH_MERGE_BIRDNET_REPO;
   if (local && !isAbsolute(local)) throw new Error("Set GRAPH_MERGE_BIRDNET_REPO to an absolute path.");
   const { pr, fixed: fixedCommit } = birdnetEvidence.revisions;
-  const repo = local || await (download ??= fetchBirdnetRepository({ pr, fixed: fixedCommit }).catch((error) => {
+  return local || await (download ??= fetchBirdnetRepository({ pr, fixed: fixedCommit }).catch((error) => {
     download = undefined;
     throw new Error("Could not fetch BirdNET-Go. Retry or set GRAPH_MERGE_BIRDNET_REPO.", { cause: error });
   }));
+}
+
+export async function grepBirdnet() {
+  const repo = await birdnetRepository();
+  const revision = birdnetEvidence.revisions.pr;
+  const pattern = `task ${birdnetEvidence.task}`;
+  const search = `git grep -n -F -e "${pattern}" ${revision} -- .github`;
+  try {
+    const { stdout } = await command("git", ["grep", "-n", "-F", "-e", pattern, revision, "--", ".github"], repo);
+    const matches = stdout.trimEnd().split(/\r?\n/).map((line) => line.slice(revision.length + 1));
+    return { search, matches };
+  } catch (error) {
+    if (error.code !== 1) throw error;
+    return { search, matches: [] };
+  }
+}
+
+export async function replayBirdnet({ relate, fixed }) {
+  const repo = await birdnetRepository();
   const revision = birdnetEvidence.revisions[fixed ? "fixed" : "pr"];
   const result = await checkCandidate({ repo, revision, task: birdnetEvidence.task, relate, policy: "task-entry" });
   const workflows = birdnetEvidence.workflows.map(({ file, title }) => ({

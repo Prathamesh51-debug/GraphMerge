@@ -1,4 +1,5 @@
 const byId = (id) => document.getElementById(id);
+const grep = byId("birdnet-grep");
 const original = byId("birdnet-original");
 const fixed = byId("birdnet-fixed");
 const status = byId("birdnet-status");
@@ -82,6 +83,7 @@ function renderTrace() {
 
 function renderWorkflows(activeReport) {
   const cases = activeReport?.workflows ?? evidence.workflows;
+  let pathIndex = 0;
   workflows.replaceChildren(...cases.map(({ title, violations, status: result }, index) => {
     const button = element("button", "bn-workflow");
     button.type = "button";
@@ -90,21 +92,31 @@ function renderWorkflows(activeReport) {
     button.append(element("strong", "", title));
     if (activeReport) {
       const count = violations.length;
+      const markers = element("i", "bn-path-markers");
+      markers.setAttribute("aria-hidden", "true");
+      for (const violation of violations) {
+        const marker = element("i", "bn-path-marker");
+        marker.title = violation.trace[0].name;
+        marker.style.setProperty("--path-order", pathIndex++);
+        markers.append(marker);
+      }
+      button.append(markers);
       button.append(element("span", "", count ? `${count} ${count === 1 ? "path" : "paths"}`
         : result === "covered" ? "Clear" : "Unresolved"));
     }
     button.addEventListener("click", () => {
+      workflows.children[selected].setAttribute("aria-pressed", "false");
       selected = index;
       traceIndex = 0;
-      renderWorkflows(report);
+      button.setAttribute("aria-pressed", "true");
       renderTrace();
-      workflows.children[index].focus();
     });
     return button;
   }));
 }
 
 async function run(showFixed) {
+  grep.disabled = true;
   original.disabled = true;
   fixed.disabled = true;
   board.setAttribute("aria-busy", "true");
@@ -119,6 +131,12 @@ async function run(showFixed) {
     renderTrace();
     const count = report.workflows.reduce((sum, workflow) => sum + workflow.violations.length, 0);
     const allClear = report.status === "covered";
+    if (!showFixed) {
+      const affected = report.workflows.filter(({ violations }) => violations.length).length;
+      byId("birdnet-graph-count").textContent =
+        `${count} ${count === 1 ? "path" : "paths"} across ${affected} ${affected === 1 ? "workflow" : "workflows"}`;
+      byId("birdnet-graph-summary").hidden = false;
+    }
     status.textContent = count ? `Relate found ${count} paths to the internal task.`
       : allClear ? `All ${report.workflows.length} workflows clear the check at the fixed commit.`
         : "Some workflows could not be resolved.";
@@ -129,11 +147,38 @@ async function run(showFixed) {
     error.hidden = false;
     status.textContent = "Retry the replay.";
   } finally {
+    grep.disabled = false;
     original.disabled = false;
     fixed.disabled = !inspectedOriginal;
     board.setAttribute("aria-busy", "false");
   }
 }
+
+grep.addEventListener("click", async () => {
+  grep.disabled = true;
+  original.disabled = true;
+  fixed.disabled = true;
+  error.hidden = true;
+  try {
+    const { search, matches } = await request("/grep", "POST");
+    byId("birdnet-grep-count").textContent = `${matches.length} matching ${matches.length === 1 ? "line" : "lines"}`;
+    byId("birdnet-grep-output").textContent = matches.join("\n") || "No literal matches.";
+    byId("birdnet-grep-command").textContent = search;
+    byId("birdnet-grep-result").hidden = false;
+    grep.classList.replace("primary", "secondary");
+    if (!inspectedOriginal) {
+      original.classList.replace("secondary", "primary");
+      status.textContent = "Choose Trace with Relate to see which CI jobs reach the task.";
+    }
+  } catch (failure) {
+    error.textContent = failure.message;
+    error.hidden = false;
+  } finally {
+    grep.disabled = false;
+    original.disabled = false;
+    fixed.disabled = !inspectedOriginal;
+  }
+});
 
 original.addEventListener("click", () => run(false));
 fixed.addEventListener("click", () => run(true));
@@ -145,8 +190,9 @@ try {
     link(`${evidence.upstream}/commit/${evidence.revisions.fixed}`, "Maintainer’s fix ↗"),
   );
   renderWorkflows();
+  grep.disabled = false;
   original.disabled = false;
-  status.textContent = "Choose Inspect original PR to run the graph check.";
+  status.textContent = "Run grep first, then trace the callers with Relate.";
 } catch (failure) {
   status.textContent = "Could not load the upstream revisions.";
   error.textContent = failure.message;

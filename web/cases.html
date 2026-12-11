@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f0e7">
+  <title>Evidence Ledger · Graph Merge</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="theater">
+  <header class="topbar">
+    <div class="identity"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><strong>Graph Merge</strong></div>
+    <nav class="top-actions" aria-label="Demos"><a href="/cases" aria-current="page">Evidence Ledger</a><a href="/">Main demo</a><a href="/studies">Design studies</a><a href="/report#local-review">Review local branches</a></nav>
+  </header>
+  <main class="cases-page">
+    <section class="intro">
+      <div>
+        <h1>Evidence Ledger</h1>
+        <p class="intro-copy">Inspect the original changes, reproduce the finding, and check the upstream repair. Each replay reads original public Git history.</p>
+      </div>
+    </section>
+    <section class="case-group" aria-labelledby="merge-only-title">
+      <h2 id="merge-only-title">Introduced by the merge</h2>
+      <p>Each original change cleared the relevant check. The combined code introduced the failure.</p>
+      <ul class="case-index">
+        <li><a href="/redpanda"><strong>Redpanda</strong><span>Three CI jobs kept an older Buf pin after the Taskfile upgrade.</span><span class="case-policy">Buf version mismatch</span></a></li>
+        <li><a href="/dependencies?case=sergeant"><strong>Sergeant</strong><span>A new reporting job depended on the old name of a smoke test.</span><span class="case-policy">Missing job dependency</span></a></li>
+        <li><a href="/oppia"><strong>Oppia</strong><span>Two changes introduced a duplicate declaration in the exact landed tree.</span><span class="case-policy">Module syntax</span></a></li>
+        <li><a href="/dependencies?case=darwin-nix"><strong>darwin-nix</strong><span>A new repair job depended on a retired flake check. Both originals pass locally. One has no recorded hosted run.</span><span class="case-policy">Missing job dependency</span></a></li>
+      </ul>
+    </section>
+    <section class="case-group" aria-labelledby="inherited-title">
+      <h2 id="inherited-title">Already present on an original revision</h2>
+      <p>These failures reproduce on a parent or an earlier commit. Their replays let you check when the defect first appeared.</p>
+      <ul class="case-index">
+        <li><a href="/birdnet"><strong>BirdNET-Go</strong><span>One shared action called an internal task, affecting seven paths across five workflows.</span><span class="case-policy">Internal Taskfile call</span></a></li>
+        <li><a href="/dependencies?case=spackle"><strong>Spackle</strong><span>The release job waited for a prepare job that did not exist.</span><span class="case-policy">Inherited dependency break</span></a></li>
+        <li><a href="/dependencies?case=burn-lm"><strong>Burn-LM</strong><span>The registry job referred to the plural name of a job defined in the singular.</span><span class="case-policy">Inherited dependency break</span></a></li>
+        <li><a href="/dependencies?case=kmagmux"><strong>KMagMux</strong><span>The Qt release job depended on a missing build-and-test job.</span><span class="case-policy">Inherited dependency break</span></a></li>
+        <li><a href="/dependencies?case=aixle"><strong>Aixle Insights</strong><span>Two checks disappeared, and the migration job kept both names.</span><span class="case-policy">Inherited dependency break</span></a></li>
+      </ul>
+    </section>
+    <section class="case-group" aria-labelledby="commit-title">
+      <h2 id="commit-title">Introduced by a single commit</h2>
+      <ul class="case-index">
+        <li><a href="/dependencies?case=dot"><strong>U.S. DOT event platform</strong><span>An end-to-end test job waited for a renamed build job.</span><span class="case-policy">Missing job dependency</span></a></li>
+        <li><a href="/dependencies?case=phpworkbench"><strong>PHPWorkbench</strong><span>The release job used the old Windows packaging job name.</span><span class="case-policy">Missing job dependency</span></a></li>
+      </ul>
+    </section>
+  </main>
+  <footer>Local replays using original source commits</footer>
+</body>
+</html>

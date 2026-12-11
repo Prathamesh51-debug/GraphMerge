@@ -6,6 +6,7 @@ const reset = byId("redpanda-reset");
 const download = byId("redpanda-download");
 const downloadStatus = byId("redpanda-download-status");
 const walkthrough = byId("redpanda-walkthrough");
+const next = byId("redpanda-next");
 const stages = [...document.querySelectorAll(".rp-sequence li")];
 const evidence = byId("redpanda-evidence");
 const initialResult = result.firstElementChild.cloneNode(true);
@@ -181,6 +182,7 @@ async function advance() {
     if (presenting && paused) await waitForCue(0);
     renderReview(report, repair);
     phase = repair ? "repaired" : "merged";
+    next.hidden = !repair;
     reset.hidden = false;
     action.hidden = repair;
     action.textContent = "Apply upstream fix";
@@ -238,6 +240,7 @@ function restart() {
   showStage(0);
   result.replaceChildren(initialResult.cloneNode(true));
   evidence.hidden = true;
+  next.hidden = true;
   downloadStatus.textContent = "";
   byId("redpanda-fix-detail").textContent =
     "Redpanda updated the three Actions pins to match the Taskfile. Apply that patch to the replay and rerun the version check.";

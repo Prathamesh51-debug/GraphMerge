@@ -3,42 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#151b2b">
+  <meta name="theme-color" content="#f4f0e7">
   <title>Redpanda replay · Graph Merge</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/redpanda.mjs"></script>
 </head>
-<body>
+<body class="theater">
   <header class="topbar">
     <div class="identity"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><strong>Graph Merge</strong></div>
-    <nav class="top-actions" aria-label="Demos"><a href="/oppia">Oppia queue replay</a><a href="/birdnet">BirdNET-Go replay</a><a href="/report">Report workflow</a><a href="/report#local-review">Review local branches</a></nav>
+    <nav class="top-actions" aria-label="Demos"><a href="/cases">Case library</a><a href="/redpanda" aria-current="page">Redpanda</a><a href="/birdnet">BirdNET-Go</a><a href="/oppia">Oppia</a><a href="/report">Report workflow</a><a href="/report#local-review">Review local branches</a></nav>
   </header>
   <main class="redpanda">
     <section class="intro" aria-labelledby="headline">
       <div>
         <p class="context"><a id="upstream" href="https://github.com/redpanda-data/console">Redpanda Console</a></p>
-        <h1 id="headline">Two green PRs.<br>One broken merge.</h1>
+        <h1 id="headline">Two green PRs.<br><span>One broken merge.</span></h1>
         <p class="intro-copy">Replay the original branches to see how two passing checks left CI using the wrong Buf formatter.</p>
       </div>
+      <ol class="rp-sequence" aria-label="Walkthrough stages">
+        <li aria-current="step"><span class="scene-number">01</span><span>Original CI runs</span></li>
+        <li><span class="scene-number">02</span><span>Git merge</span></li>
+        <li><span class="scene-number">03</span><span>Upstream fix</span></li>
+      </ol>
     </section>
     <section class="review" aria-labelledby="replay-title">
       <div class="toolbar">
         <div><h2 id="replay-title">Buf formatter replay</h2><p id="replay-status" role="status">Loading upstream CI records…</p></div>
         <div class="controls">
           <button class="button secondary" id="redpanda-reset" hidden>Reset</button>
-          <button class="button secondary" id="redpanda-action" disabled>Merge original PRs</button>
-          <button class="button primary" id="redpanda-walkthrough" disabled>Play walkthrough</button>
+          <button class="button secondary" id="redpanda-walkthrough" disabled>Play walkthrough</button>
+          <button class="button primary" id="redpanda-action" disabled>Merge original PRs</button>
+          <a class="button primary rp-next" id="redpanda-next" href="/birdnet" hidden>Continue to BirdNET-Go →</a>
         </div>
       </div>
       <p id="redpanda-error" class="error" role="alert" hidden></p>
-      <ol class="rp-sequence" aria-label="Walkthrough stages">
-        <li aria-current="step">Original CI runs</li>
-        <li>Git merge</li>
-        <li>Upstream fix</li>
-      </ol>
       <div class="rp-flow" id="redpanda-flow" data-phase="branches" aria-busy="true">
         <div class="rp-branches" id="redpanda-branches" aria-label="Original pull requests"></div>
-        <div class="rp-join" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="rp-join" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
         <section class="rp-result" id="redpanda-result" aria-labelledby="redpanda-result-title">
           <div class="rp-wait">
             <h3 id="redpanda-result-title" tabindex="-1">Awaiting merge</h3>

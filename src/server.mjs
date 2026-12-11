@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createDemo } from "./demo.mjs";
-import { birdnetEvidence, disposeBirdnet, replayBirdnet } from "./birdnet.mjs";
+import { dependencyReplays, disposeDependencyReplays, replayDependency } from "./dependency-replays.mjs";
+import { birdnetEvidence, disposeBirdnet, grepBirdnet, replayBirdnet } from "./birdnet.mjs";
 import { bufImpactQuery, bufMismatchQuery, policyQuery } from "./graph.mjs";
 import { disposeOppia, oppiaEvidence, replayOppia } from "./oppia.mjs";
 import { disposeRedpanda, redpandaEvidence, replayRedpanda } from "./redpanda.mjs";
@@ -18,7 +19,7 @@ const sessions = new Map();
 const maxSessions = 12;
 const maxAge = 30 * 60 * 1000;
 const staticFiles = new Map([
-  ["/", ["redpanda.html", "text/html"]],
+  ["/", ["studies.html", "text/html"]],
   ["/report", ["index.html", "text/html"]],
   ["/app.mjs", ["app.mjs", "text/javascript"]],
   ["/redpanda", ["redpanda.html", "text/html"]],
@@ -29,6 +30,12 @@ const staticFiles = new Map([
   ["/oppia.mjs", ["oppia.mjs", "text/javascript"]],
   ["/review.mjs", ["review.mjs", "text/javascript"]],
   ["/styles.css", ["styles.css", "text/css"]],
+  ["/cases", ["cases.html", "text/html"]],
+  ["/studies", ["studies.html", "text/html"]],
+  ["/studies.css", ["studies.css", "text/css"]],
+  ["/studies.mjs", ["studies.mjs", "text/javascript"]],
+  ["/dependencies", ["dependencies.html", "text/html"]],
+  ["/dependencies.mjs", ["dependencies.mjs", "text/javascript"]],
 ]);
 
 function json(response, status, body) {
@@ -52,6 +59,7 @@ let reviewing = false;
 let replayingRedpanda = false;
 let replayingBirdnet = false;
 let replayingOppia = false;
+const activeDependencies = new Set();
 
 const server = createServer(async (request, response) => {
   if (!["127.0.0.1", "localhost"].some((host) => request.headers.host === `${host}:${port}`)) {
@@ -60,14 +68,14 @@ const server = createServer(async (request, response) => {
   if (request.headers.origin && request.headers.origin !== `http://${request.headers.host}`) {
     return json(response, 403, { error: "The demo only accepts requests from this page." });
   }
-  const path = request.url;
+  const path = /^\/(dependencies|studies)\?/.test(request.url) ? request.url.split("?", 1)[0] : request.url;
   const token = /(?:^|; )graph-merge=([a-f0-9-]{36})(?:$|;)/.exec(request.headers.cookie ?? "")?.[1];
   const session = sessions.get(token);
   try {
     if (request.method === "GET" && staticFiles.has(path)) {
       const [file, type] = staticFiles.get(path);
       const contents = await readFile(new URL(`../web/${file}`, import.meta.url));
-      response.writeHead(200, { "Content-Type": `${type}; charset=utf-8` });
+      response.writeHead(200, { "Content-Type": type.startsWith("image/") ? type : `${type}; charset=utf-8` });
       return response.end(contents);
     }
     if (request.method === "GET" && path === "/api/engine") {
@@ -81,6 +89,28 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === "GET" && path === "/api/oppia") {
       return json(response, 200, oppiaEvidence);
+    }
+    const dependency = /^\/api\/dependency-replays\/([a-z-]+)(?:\/(originals|broken|fixed))?$/.exec(path);
+    if (dependency) {
+      const [, id, stage] = dependency;
+      const entry = dependencyReplays.get(id);
+      if (!entry) return json(response, 404, { error: "Unknown dependency replay." });
+      if (request.method === "GET" && !stage) return json(response, 200, entry);
+      if (request.method === "POST" && stage) {
+        if (request.headers.origin !== `http://${request.headers.host}`) {
+          return json(response, 403, { error: "Open the replay in this browser." });
+        }
+        if (activeDependencies.has(id)) return json(response, 409, { error: "This replay is already running." });
+        activeDependencies.add(id);
+        try {
+          return json(response, 200, await replayDependency(entry, stage));
+        } catch (error) {
+          console.error(error);
+          return json(response, 422, { error: "Could not review the upstream revision. Check the terminal and retry." });
+        } finally {
+          activeDependencies.delete(id);
+        }
+      }
     }
     if (request.method === "POST" && ["/api/oppia/merge", "/api/oppia/fixed"].includes(path)) {
       if (request.headers.origin !== `http://${request.headers.host}`) {
@@ -97,13 +127,14 @@ const server = createServer(async (request, response) => {
         replayingOppia = false;
       }
     }
-    if (request.method === "POST" && ["/api/birdnet/original", "/api/birdnet/fixed"].includes(path)) {
+    if (request.method === "POST" && ["/api/birdnet/grep", "/api/birdnet/original", "/api/birdnet/fixed"].includes(path)) {
       if (request.headers.origin !== `http://${request.headers.host}`) {
         return json(response, 403, { error: "Open the BirdNET-Go replay in this browser." });
       }
       if (replayingBirdnet) return json(response, 409, { error: "A BirdNET-Go replay is already running." });
       replayingBirdnet = true;
       try {
+        if (path.endsWith("/grep")) return json(response, 200, await grepBirdnet());
         return json(response, 200, await replayBirdnet({ relate, fixed: path.endsWith("/fixed") }));
       } catch (error) {
         const message = "stderr" in error ? "Git or Relate could not finish the BirdNET-Go replay. Check the terminal and retry." : error.message;
@@ -232,7 +263,7 @@ const server = createServer(async (request, response) => {
 server.listen(port, "127.0.0.1", () => console.log(`Graph Merge is running at http://127.0.0.1:${port}`));
 process.once("SIGINT", () => {
   server.close(async () => {
-    await Promise.allSettled([disposeRedpanda(), disposeBirdnet(), disposeOppia(),
+    await Promise.allSettled([disposeRedpanda(), disposeBirdnet(), disposeOppia(), disposeDependencyReplays(),
       ...[...sessions.values()].map((session) => session.demo?.dispose())]);
   });
 });

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f0e7">
+  <title>Job dependency replay · Graph Merge</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/dependencies.mjs"></script>
+</head>
+<body class="theater">
+  <header class="topbar">
+    <div class="identity"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><strong>Graph Merge</strong></div>
+    <nav class="top-actions" aria-label="Demos"><a href="/cases">Case library</a><a href="/redpanda">Redpanda</a><a href="/report#local-review">Review local branches</a></nav>
+  </header>
+  <main class="dependency-page">
+    <section class="intro" aria-labelledby="dependency-headline">
+      <div>
+        <p class="context" id="dependency-kind"></p>
+        <h1 id="dependency-headline">Job dependency replay</h1>
+        <p class="intro-copy" id="dependency-description"></p>
+        <p class="intro-copy" id="dependency-qualification" hidden></p>
+      </div>
+    </section>
+    <section class="review" aria-labelledby="dependency-title">
+      <div class="toolbar">
+        <div><h2 id="dependency-title">Replay the committed workflow</h2><p id="dependency-status" role="status">Loading upstream records…</p></div>
+        <div class="controls">
+          <button class="button secondary" id="dependency-reset" hidden>Reset</button>
+          <button class="button primary" id="dependency-action" disabled>Check original revisions</button>
+        </div>
+      </div>
+      <p id="dependency-error" class="error" role="alert" hidden></p>
+      <ol class="dependency-stages" id="dependency-stages" aria-label="Evidence by revision"></ol>
+    </section>
+  </main>
+  <footer>Git history and local dependency analysis <span>The replay reads committed files without running the upstream jobs.</span></footer>
+</body>
+</html>

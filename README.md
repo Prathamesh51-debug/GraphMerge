@@ -21,6 +21,12 @@ npm start -- C:\tools\task.exe C:\tools\relate.exe
 
 Set `GRAPH_MERGE_PORT` if port 4173 is occupied. The server listens on the loopback interface only.
 
+## Replay public CI failures
+
+The [default walkthrough](http://127.0.0.1:4173/) combines the Redpanda merge and upstream fix with BirdNET-Go’s grep and Relate comparison. Open the [Evidence Ledger](http://127.0.0.1:4173/cases) to choose from all eleven incidents. Redpanda, Sergeant, Oppia, and darwin-nix reproduce failures introduced by the combined code. The ledger shows the available CI evidence, inherited defects, and single-commit regressions. Each job-dependency replay checks the original revisions, the broken revision, and the upstream repair. The first run fetches pinned public Git revisions. The replay does not run the upstream workflow.
+
+For an offline dependency replay, set `GRAPH_MERGE_DEPENDENCY_REPOS` to a JSON object mapping the case IDs in the library links to absolute paths of local Git repositories that already have the required revisions.
+
 ## Replay the Redpanda Console regression
 
 The [default demo](http://127.0.0.1:4173) opens the Redpanda replay. **Play walkthrough** brings the two passing CI records into focus, merges the original PRs, and applies PR #2529’s workflow patch to the replayed tree. You can pause the walkthrough or use **Merge original PRs** and **Apply upstream fix** to step through it. The demo links to recorded GitHub Actions runs and performs the two version checks locally.
@@ -114,6 +120,16 @@ jobs:
 ```
 
 Use the default checkout associated with the event so the check reads GitHub’s candidate SHA. The Action reads committed YAML without executing the candidate’s Taskfile. It reports mismatches as file annotations and lists the conflicting source locations and downstream paths in the job summary. It fails the check when pins are missing or cannot be evaluated. Relate traces declared `needs` relationships, which can be subject to runtime conditions. The Action installs the checksum-pinned Relate 1.5.0 release on Linux x64. Configure the job as a required check in GitHub to enforce it.
+
+### Check GitHub Actions job dependencies locally
+
+The `workflow-needs` policy reads one committed GitHub Actions workflow and follows its declared `needs` links. It finds references to missing jobs and reports a path when a dependency chain loops back on itself. It works without a Taskfile or a Relate installation and does not run the workflow.
+
+```sh
+node src/check.mjs /path/to/repo CANDIDATE_COMMIT_SHA "" .github/workflows/build.yml workflow-needs
+```
+
+Replace `CANDIDATE_COMMIT_SHA` with the full commit SHA and use the workflow file from that commit. The command exits 0 for a valid dependency graph, 1 when it detects a missing job or a cycle, and 2 when it cannot verify the workflow. The composite Action accepts the same policy with a `workflow` input if you later want to enable it in GitHub.
 
 ### Check a CI task through local composite actions
 
