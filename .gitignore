@@ -4,3 +4,4 @@ node_modules/
 *.rl
 !examples/redpanda/merged.rl
 !examples/redpanda/repaired.rl
+!examples/birdnet/birdnet.rl

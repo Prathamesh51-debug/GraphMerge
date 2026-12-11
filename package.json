@@ -16,6 +16,7 @@
     "verify:action": "node scripts/verify-action.mjs",
     "verify:formatter": "node scripts/verify-formatter.mjs",
     "verify:controls": "node scripts/verify-controls.mjs",
+    "verify:birdnet-graph": "node scripts/verify-birdnet-graph.mjs",
     "verify:oppia": "node scripts/verify-oppia.mjs"
   },
   "dependencies": {

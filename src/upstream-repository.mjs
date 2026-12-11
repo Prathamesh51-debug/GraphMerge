@@ -7,7 +7,7 @@ export function removeUpstreamRepository(directory) {
   return rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
 }
 
-export async function fetchUpstreamRepository({ name, url, depth, revisions, blobless = false }) {
+export async function fetchUpstreamRepository({ name, url, depth, revisions, blobless = false, filter }) {
   const directory = await mkdtemp(join(tmpdir(), `graph-merge-${name}-`));
   const git = (...args) => command("git", args, directory, {
     timeout: 120_000,
@@ -16,9 +16,10 @@ export async function fetchUpstreamRepository({ name, url, depth, revisions, blo
   try {
     await git("init", "--bare");
     const refs = Object.entries(revisions).map(([label, commit]) => `${commit}:refs/heads/${label}`);
-    if (blobless) await git("remote", "add", "origin", url);
+    const objectFilter = filter ?? (blobless ? "blob:none" : undefined);
+    if (objectFilter) await git("remote", "add", "origin", url);
     await git("fetch", `--depth=${depth}`, "--no-tags",
-      ...(blobless ? ["--filter=blob:none", "origin"] : [url]), ...refs);
+      ...(objectFilter ? ["--filter=" + objectFilter, "origin"] : [url]), ...refs);
     await git("symbolic-ref", "HEAD", `refs/heads/${Object.keys(revisions)[0]}`);
     return directory;
   } catch (error) {

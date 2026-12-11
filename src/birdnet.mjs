@@ -27,7 +27,7 @@ let download;
 
 export function fetchBirdnetRepository(revisions = birdnetEvidence.revisions) {
   return fetchUpstreamRepository({
-    name: "birdnet", url: `${upstream}.git`, depth: 1, revisions, blobless: true,
+    name: "birdnet", url: `${upstream}.git`, depth: 1, revisions, filter: "blob:limit=128k",
   });
 }
 
@@ -47,7 +47,7 @@ export async function grepBirdnet() {
   const pattern = `task ${birdnetEvidence.task}`;
   const search = `git grep -n -F -e "${pattern}" ${revision} -- .github`;
   try {
-    const { stdout } = await command("git", ["grep", "-n", "-F", "-e", pattern, revision, "--", ".github"], repo);
+    const { stdout } = await command("git", ["grep", "-n", "-F", "-e", pattern, revision, "--", ".github"], repo, { timeout: 120_000 });
     const matches = stdout.trimEnd().split(/\r?\n/).map((line) => line.slice(revision.length + 1));
     return { search, matches };
   } catch (error) {

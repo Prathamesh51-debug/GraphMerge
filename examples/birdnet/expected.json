@@ -1,0 +1,222 @@
+{
+  "revision": "60018d4ea78cc5a97a2414ee2511d69a5cc31094",
+  "workflowsScanned": 19,
+  "paths": [
+    {
+      "workflow": ".github/workflows/frontend-e2e-test.yml",
+      "job": "e2e-tests",
+      "path": [
+        {
+          "file": ".github/workflows/frontend-e2e-test.yml",
+          "kind": "job",
+          "line": 26,
+          "name": "e2e-tests"
+        },
+        {
+          "file": ".github/workflows/frontend-e2e-test.yml",
+          "kind": "action",
+          "line": 43,
+          "name": "./.github/actions/setup-tensorflow"
+        },
+        {
+          "file": ".github/actions/setup-tensorflow/action.yml",
+          "kind": "call",
+          "line": 27,
+          "name": "task check-tensorflow"
+        },
+        {
+          "file": "Taskfile.yml",
+          "kind": "task",
+          "line": 660,
+          "name": "check-tensorflow"
+        }
+      ]
+    },
+    {
+      "workflow": ".github/workflows/frontend-integration-test.yml",
+      "job": "browser-integration-tests",
+      "path": [
+        {
+          "file": ".github/workflows/frontend-integration-test.yml",
+          "kind": "job",
+          "line": 25,
+          "name": "browser-integration-tests"
+        },
+        {
+          "file": ".github/workflows/frontend-integration-test.yml",
+          "kind": "action",
+          "line": 41,
+          "name": "./.github/actions/setup-tensorflow"
+        },
+        {
+          "file": ".github/actions/setup-tensorflow/action.yml",
+          "kind": "call",
+          "line": 27,
+          "name": "task check-tensorflow"
+        },
+        {
+          "file": "Taskfile.yml",
+          "kind": "task",
+          "line": 660,
+          "name": "check-tensorflow"
+        }
+      ]
+    },
+    {
+      "workflow": ".github/workflows/golangci-lint.yml",
+      "job": "golangci",
+      "path": [
+        {
+          "file": ".github/workflows/golangci-lint.yml",
+          "kind": "job",
+          "line": 18,
+          "name": "golangci"
+        },
+        {
+          "file": ".github/workflows/golangci-lint.yml",
+          "kind": "action",
+          "line": 29,
+          "name": "./.github/actions/setup-tensorflow"
+        },
+        {
+          "file": ".github/actions/setup-tensorflow/action.yml",
+          "kind": "call",
+          "line": 27,
+          "name": "task check-tensorflow"
+        },
+        {
+          "file": "Taskfile.yml",
+          "kind": "task",
+          "line": 660,
+          "name": "check-tensorflow"
+        }
+      ]
+    },
+    {
+      "workflow": ".github/workflows/golangci-test.yml",
+      "job": "golangci",
+      "path": [
+        {
+          "file": ".github/workflows/golangci-test.yml",
+          "kind": "job",
+          "line": 24,
+          "name": "golangci"
+        },
+        {
+          "file": ".github/workflows/golangci-lint.yml",
+          "kind": "reusable-job",
+          "line": 18,
+          "name": "golangci"
+        },
+        {
+          "file": ".github/workflows/golangci-lint.yml",
+          "kind": "action",
+          "line": 29,
+          "name": "./.github/actions/setup-tensorflow"
+        },
+        {
+          "file": ".github/actions/setup-tensorflow/action.yml",
+          "kind": "call",
+          "line": 27,
+          "name": "task check-tensorflow"
+        },
+        {
+          "file": "Taskfile.yml",
+          "kind": "task",
+          "line": 660,
+          "name": "check-tensorflow"
+        }
+      ]
+    },
+    {
+      "workflow": ".github/workflows/golangci-test.yml",
+      "job": "testcontainer-tests",
+      "path": [
+        {
+          "file": ".github/workflows/golangci-test.yml",
+          "kind": "job",
+          "line": 173,
+          "name": "testcontainer-tests"
+        },
+        {
+          "file": ".github/workflows/golangci-test.yml",
+          "kind": "action",
+          "line": 182,
+          "name": "./.github/actions/setup-tensorflow"
+        },
+        {
+          "file": ".github/actions/setup-tensorflow/action.yml",
+          "kind": "call",
+          "line": 27,
+          "name": "task check-tensorflow"
+        },
+        {
+          "file": "Taskfile.yml",
+          "kind": "task",
+          "line": 660,
+          "name": "check-tensorflow"
+        }
+      ]
+    },
+    {
+      "workflow": ".github/workflows/golangci-test.yml",
+      "job": "unit-tests",
+      "path": [
+        {
+          "file": ".github/workflows/golangci-test.yml",
+          "kind": "job",
+          "line": 27,
+          "name": "unit-tests"
+        },
+        {
+          "file": ".github/workflows/golangci-test.yml",
+          "kind": "action",
+          "line": 42,
+          "name": "./.github/actions/setup-tensorflow"
+        },
+        {
+          "file": ".github/actions/setup-tensorflow/action.yml",
+          "kind": "call",
+          "line": 27,
+          "name": "task check-tensorflow"
+        },
+        {
+          "file": "Taskfile.yml",
+          "kind": "task",
+          "line": 660,
+          "name": "check-tensorflow"
+        }
+      ]
+    },
+    {
+      "workflow": ".github/workflows/reverse-proxy-test.yml",
+      "job": "reverse-proxy-tests",
+      "path": [
+        {
+          "file": ".github/workflows/reverse-proxy-test.yml",
+          "kind": "job",
+          "line": 25,
+          "name": "reverse-proxy-tests"
+        },
+        {
+          "file": ".github/workflows/reverse-proxy-test.yml",
+          "kind": "action",
+          "line": 41,
+          "name": "./.github/actions/setup-tensorflow"
+        },
+        {
+          "file": ".github/actions/setup-tensorflow/action.yml",
+          "kind": "call",
+          "line": 27,
+          "name": "task check-tensorflow"
+        },
+        {
+          "file": "Taskfile.yml",
+          "kind": "task",
+          "line": 660,
+          "name": "check-tensorflow"
+        }
+      ]
+    }
+  ]
+}

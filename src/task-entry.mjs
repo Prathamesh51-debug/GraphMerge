@@ -24,7 +24,7 @@ function taskCommands(script, matrix) {
   }))?.[2]);
 }
 
-export async function checkTaskEntry({ directory, relate, manifestFile, read, task, workflow }) {
+export async function checkTaskEntry({ directory, relate, manifestFile, read, task, workflow, captureTaskGraph }) {
   const empty = (status) => ({ status, violations: [], resolvedCalls: 0 });
   if (!manifestFile) return empty("entry-unavailable");
   const manifest = await read(manifestFile);
@@ -121,5 +121,6 @@ export async function checkTaskEntry({ directory, relate, manifestFile, read, ta
   if (!calls) return empty(unknown ? "inconclusive" : "entry-unavailable");
   if (!definition) return empty("inconclusive");
   const violations = internal ? await findInternalTaskPaths(directory, relate, nodes, edges) : [];
+  if (violations.length && captureTaskGraph) captureTaskGraph({ nodes, edges });
   return { status: violations.length ? "violation" : unknown ? "inconclusive" : "covered", violations, resolvedCalls: calls };
 }

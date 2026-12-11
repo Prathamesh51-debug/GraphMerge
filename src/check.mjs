@@ -9,7 +9,7 @@ import { checkTaskEntry } from "./task-entry.mjs";
 import { checkWorkflowNeeds } from "./workflow-needs.mjs";
 import { command, executable } from "./workflow.mjs";
 
-export async function checkCandidate({ repo, revision, task, workflow, source, relate, policy = "buf-version" }) {
+export async function checkCandidate({ repo, revision, task, workflow, source, relate, policy = "buf-version", captureTaskGraph }) {
   if (!/^[a-f0-9]{40}$/.test(revision ?? "")) throw new Error("Supply the exact 40-character candidate commit SHA.");
   if (!["buf-version", "task-entry", "source-syntax", "workflow-needs"].includes(policy)) {
     throw new Error("Choose the buf-version, task-entry, source-syntax or workflow-needs policy.");
@@ -38,7 +38,7 @@ export async function checkCandidate({ repo, revision, task, workflow, source, r
     }
     const manifestFile = await findManifest(git, revision);
     const read = (file) => readGitYaml(git, revision, file, true);
-    const options = { directory, relate, task, manifestFile, read };
+    const options = { directory, relate, task, manifestFile, read, captureTaskGraph };
     if (!scanAll) {
       const check = policy === "task-entry" ? checkTaskEntry : checkBufVersion;
       return { revision, policy, ...await check({ ...options, workflow }) };

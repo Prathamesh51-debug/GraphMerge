@@ -74,23 +74,36 @@ ORDER BY aggregate, dependency
   return { introduced, queue };
 }
 
-export async function findInternalTaskPaths(directory, relate, nodes, edges) {
-  const workspace = await mkdtemp(join(directory, "task-entry-"));
-  const store = join(workspace, "task-entry.rl");
+export const taskEntryPathQuery = `
+MATCH path=(job:TaskEntry {kind:'job'})-[:INVOKES*2..10]->(:TaskEntry {kind:'task'})
+RETURN [entry IN nodes(path) | entry.index] AS trace
+ORDER BY job.index
+`.trim();
+
+export const taskEntryEvidenceQuery = `
+MATCH path=(job:TaskEntry {kind:'job'})-[:INVOKES*2..10]->(:TaskEntry {kind:'task'})
+RETURN job.file AS workflow, job.name AS job,
+       [entry IN nodes(path) | {kind:entry.kind, name:entry.name, file:entry.file, line:entry.line}] AS path
+ORDER BY workflow, job, size(path)
+`.trim();
+
+export async function writeTaskEntryGraph(directory, relate, store, nodes, edges) {
   await command(relate, ["--database", store, `
-UNWIND ${cypherRows(nodes.map(({ kind }, index) => ({ kind, index })))} AS entry
-CREATE (:TaskEntry {index:entry.index, kind:entry.kind})
+UNWIND ${cypherRows(nodes.map(({ kind, name, file, line }, index) => ({ kind, name, file, line: line ?? null, index })))} AS entry
+CREATE (:TaskEntry {index:entry.index, kind:entry.kind, name:entry.name, file:entry.file, line:entry.line})
 `], directory);
   await command(relate, ["--database", store, `
 UNWIND ${cypherRows(edges)} AS edge
 MATCH (parent:TaskEntry {index:edge.parent}), (child:TaskEntry {index:edge.index})
 CREATE (parent)-[:INVOKES]->(child)
 `], directory);
-  const { stdout } = await command(relate, ["--database", store, "--read-only", "--mode", "json", `
-MATCH path=(job:TaskEntry {kind:'job'})-[:INVOKES*2..10]->(:TaskEntry {kind:'task'})
-RETURN [entry IN nodes(path) | entry.index] AS trace
-ORDER BY job.index
-`], directory);
+}
+
+export async function findInternalTaskPaths(directory, relate, nodes, edges) {
+  const workspace = await mkdtemp(join(directory, "task-entry-"));
+  const store = join(workspace, "task-entry.rl");
+  await writeTaskEntryGraph(directory, relate, store, nodes, edges);
+  const { stdout } = await command(relate, ["--database", store, "--read-only", "--mode", "json", taskEntryPathQuery], directory);
   return JSON.parse(stdout).data.map(({ trace }) => ({ trace: trace.map((index) => nodes[index]) }));
 }
 
