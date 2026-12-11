@@ -308,6 +308,27 @@ function index() {
     block("design-index",...entries));
 }
 
+function demoMedia() {
+  const player = el("video");
+  player.controls = true;
+  player.preload = "none";
+  player.playsInline = true;
+  player.setAttribute("aria-label", "Graph Merge walkthrough with narration and on-screen captions");
+  const watch = fold("Watch the narrated walkthrough · 1:20", player,
+    fold("Read the walkthrough summary",
+      el("p", "Two Redpanda pull requests passed their original checks. Git combined them cleanly, but the Taskfile selected Buf 1.71.0 while three CI jobs still pinned 1.65.0. The upstream patch brings those versions back in sync."),
+      el("p", "In BirdNET-Go, grep finds one call to an internal task. Relate traces seven paths through five workflows to that call. The upstream repair clears the check on all five.")));
+  watch.addEventListener("toggle", () => {
+    if (watch.open && !player.hasAttribute("src")) player.src = "/media/walkthrough.mp4";
+    if (!watch.open) player.pause();
+  });
+  const evidence = link("Download judge evidence", "/media/judge-evidence.zip");
+  evidence.download = "Graph Merge judge evidence.zip";
+  const media = block("demo-media", watch, evidence);
+  media.id = "watch-demo";
+  return media;
+}
+
 function walkthrough(source, birdSource) {
   const failure = outcome();
   const repair = outcome();
@@ -373,7 +394,8 @@ function walkthrough(source, birdSource) {
   app.replaceChildren(el("p", "Redpanda Console · Historical merge replay", "scene-label"),
     el("h1", "Two green PRs. One broken merge."),
     el("p", "Recreate the original merge, apply the fix, then see what a graph reveals beyond a text search.", "intro"),
-    block("stage-set", originals, block("stage-command", merge, fix), failure, block("walk-repair", repair)), birdSection);
+    block("watch-jump", link("Watch the 80-second demo", "#watch-demo")),
+    block("stage-set", originals, block("stage-command", merge, fix), failure, block("walk-repair", repair)), birdSection, demoMedia());
 }
 
 try {

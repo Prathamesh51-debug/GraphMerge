@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Use Graph Merge on your repository</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/frontends.css">
+</head>
+<body class="setup-page">
+  <a class="skip" href="#page">Skip to repository setup</a>
+  <header class="site-nav">
+    <a class="site-brand" href="/">Graph Merge</a>
+    <nav aria-label="Main navigation"><a href="/">Replay Library</a><a href="/evidence">Test Results</a><a href="/guide" aria-current="page">Repository Setup</a></nav>
+  </header>
+  <main id="page" class="canvas repo-doc">
+    <header class="page-head"><h1>Use Graph Merge on your repo</h1>
+      <p>Start with a local Git clone. Choose a rule that matches your workflow, inspect the exact sources, then add that check to CI if it helps your team.</p></header>
+    <nav class="row-links" aria-label="On this page"><a href="#local">Review locally</a><a href="#checks">Choose a check</a><a href="#github">Add to GitHub Actions</a><a href="#results">Read the result</a></nav>
+    <article>
+      <section id="local">
+        <h2>Review two local branches</h2>
+        <ol>
+          <li>Install Node.js 24 and Git. In the Graph Merge checkout, run the commands below. On first run the launcher downloads the pinned Relate binary.</li>
+          <li>Open <a href="/report#local-review">Review local branches</a>. Enter the absolute path of <strong>your project’s local Git checkout</strong>. Use a working tree with both branches locally available.</li>
+          <li>Load branches, pick the base and candidate branches, select a policy, and fill in the requested task, commands, or workflow file. Commit the changes you intend to inspect in your own checkout before reviewing. Graph Merge reads committed files.</li>
+          <li>Run the review. Compare findings on the original branches and the combined version. File and line numbers identify where to inspect the finding.</li>
+        </ol>
+        <pre><code>npm ci
+npm run demo</code></pre>
+        <p>Graph Merge reconstructs the candidate in a temporary Git repository. The branch review reads your manifests without running the workflow or pushing changes. The report walkthrough itself needs Go Task if you choose to run its built-in example.</p>
+      </section>
+      <section id="checks">
+        <h2>Choose a check that fits your repo</h2>
+        <div class="guide-table"><table>
+          <thead><tr><th scope="col">Check</th><th scope="col">Your inputs</th><th scope="col">Where to start</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Buf version agreement</th><td>Taskfile installer such as <code>proto:install-buf</code> and the workflow that pins Buf.</td><td>Local branch review or <code>buf-version</code> in Actions.</td></tr>
+            <tr><th scope="row">Internal task calls</th><td>Root Taskfile task such as <code>check-tensorflow</code>. Add a workflow path to narrow the check.</td><td>Local branch review or <code>task-entry</code> in Actions. The Action can scan all workflows when the path is omitted.</td></tr>
+            <tr><th scope="row">Module syntax</th><td>One committed <code>.mjs</code>, <code>.ts</code>, or <code>.mts</code> path. A workflow path enables the optional queue analysis.</td><td>Candidate CLI or <code>source-syntax</code> in Actions.</td></tr>
+            <tr><th scope="row">CI job dependencies</th><td>One committed file in <code>.github/workflows/</code>. Flags missing jobs and cycles.</td><td>Candidate CLI or <code>workflow-needs</code> in Actions.</td></tr>
+            <tr><th scope="row">Validation before publication</th><td>Taskfile entry task, exact validation command, and exact publish command.</td><td>Local branch review.</td></tr>
+            <tr><th scope="row">Go archive on Linux ARM64</th><td>Taskfile setup entry task.</td><td>Local branch review.</td></tr>
+          </tbody>
+        </table></div>
+        <h3>Check a specific commit without running CI</h3>
+        <p>From the Graph Merge checkout, replace the local path, exact 40-character commit SHA, and workflow path before running:</p>
+        <pre><code>node src/check.mjs "/path/to/your/repo" YOUR_COMMIT_SHA "" .github/workflows/build.yml workflow-needs</code></pre>
+        <p>This dependency check requires no Taskfile, hosted runner, or Relate binary.</p>
+      </section>
+      <section id="github">
+        <h2>Add the check to your GitHub workflow</h2>
+        <p>Use a Graph Merge Action checkout or release that your repository can access. For private reuse, configure Actions sharing where GitHub supports it, or keep an approved copy of the action inside your own repository. A private action is only available to authorized repositories. <a href="https://docs.github.com/en/actions/how-tos/reuse-automations/share-with-your-organization">GitHub private Actions sharing</a></p>
+        <p>Create <code>.github/workflows/graph-merge.yml</code> in the repository you want to check. Replace the placeholder action with your accessible copy pinned to a verified commit, and replace the workflow input with the actual workflow file in your repo.</p>
+        <pre><code>name: Graph Merge
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+permissions:
+  contents: read
+jobs:
+  graph-merge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: YOUR-ORG/YOUR-GRAPH-MERGE-ACTION@VERIFIED_COMMIT_SHA
+        with:
+          policy: workflow-needs
+          workflow: .github/workflows/build.yml</code></pre>
+        <p>Keep the default event checkout so Graph Merge sees the candidate commit. Test the job on a representative pull request before making it a required check. If you use a merge queue, keep the merge-group trigger.</p>
+      </section>
+      <section id="results">
+        <h2>Read the result</h2>
+        <dl>
+          <dt>Exit 0 · Covered</dt><dd>The selected check passed on the analyzed files.</dd>
+          <dt>Exit 1 · Violation</dt><dd>The selected check found a supported defect. Fix the relevant source line and repeat the review.</dd>
+          <dt>Exit 2 · Unable to verify</dt><dd>Graph Merge could not establish the result. Review missing inputs or unsupported configuration before treating the finding as a confirmed bug.</dd>
+        </dl>
+        <p>For concrete inputs and expected findings, open the <a href="/evidence">full test results</a> or <a href="/">replay an upstream case</a>.</p>
+      </section>
+    </article>
+  </main>
+</body>
+</html>

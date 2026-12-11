@@ -422,3 +422,18 @@ footer { border-top: 1px solid var(--line); padding-block: 14px; display: flex; 
 @media (max-width: 660px) {
   .case-index a { grid-template-columns: 1fr; gap: 4px; }
 }
+html[data-palette] .theater {
+  --ground: var(--gm-paper);
+  --panel: var(--gm-sheet);
+  --workbench: var(--gm-wash);
+  --line: var(--gm-edge);
+  --ink: var(--gm-ink);
+  --quiet: var(--gm-muted);
+  --blue: var(--gm-accent);
+}
+.theater .badge:not(.good,.warning,.neutral) { background: var(--workbench); }
+html[data-embedded] .theater .topbar { display: none; }
+html[data-embedded] .theater { min-width: 0; }
+html[data-embedded] .theater main { padding-inline: clamp(8px, 2vw, 24px); }
+html[data-embedded] .theater .intro { padding-block: 14px 20px; }
+html[data-embedded] .theater h1 { font-size: clamp(28px, 5vw, 54px); }

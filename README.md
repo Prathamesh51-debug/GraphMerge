@@ -1,6 +1,36 @@
 # Graph Merge
 
-Graph Merge reviews changes that pass CI separately and break a workflow when combined. The default demo replays a real Redpanda Console regression and applies the upstream fix.
+**Catch workflow breakage in a merge candidate and point reviewers to the lines that caused it.**
+
+Two green pull requests can produce a broken workflow when they land together. Graph Merge checks the combined Git tree for supported problems and traces affected jobs back to the configuration that caused them. The interactive Replay Library lets you review the evidence and apply the real upstream repairs.
+
+[Download the 1:58 demo](https://raw.githubusercontent.com/Prathamesh51-debug/GraphMerge/main/web/media/walkthrough.mp4) · [Run locally](#run-locally) · [Verify the bundled graph](#verify-the-birdnet-go-graph-in-one-command) · [Add to GitHub Actions](#run-as-a-github-check)
+
+![Replay Library with the Redpanda case selected and the other upstream cases indexed alongside](docs/screenshots/replay-library.webp)
+
+## What the demo proves
+
+| Case | What Graph Merge found | Upstream evidence |
+| --- | --- | --- |
+| Redpanda Console | Both original Buf checks passed. The combined code paired a Buf 1.71.0 installer with three Buf 1.65.0 CI pins. The replay applies the upstream fix and confirms the pins match. | [Failed run](https://github.com/redpanda-data/console/actions/runs/28034072486) · [Fix](https://github.com/redpanda-data/console/pull/2529) |
+| BirdNET-Go | Grep finds one literal call. Relate follows seven paths across five workflows to the internal task. The issue already existed on the original PR. | [Original PR](https://github.com/tphakala/birdnet-go/pull/3192) · [Fix](https://github.com/tphakala/birdnet-go/commit/1147ed54614f9ebcd43fde771f145d80c89b51fd) |
+| Sergeant | The affected workflow passed on both original PR heads. The merge combined a renamed job with a stale `needs` entry. Graph Merge and Actionlint both flag the break. | [Failed run](https://github.com/Skords-01/Sergeant/actions/runs/24995822718) |
+
+| Redpanda merge replay | BirdNET-Go trace |
+| --- | --- |
+| ![Taskfile uses Buf 1.71.0 while three GitHub Actions jobs pin 1.65.0](docs/screenshots/redpanda-buf-mismatch.webp) | ![Grep returns one line and Relate returns seven paths across five workflows](docs/screenshots/birdnet-relate-trace.webp) |
+
+The library includes **11 incidents**, each with a replay and source links. Test Results distinguishes merge-introduced, inherited, and single-commit failures. The rules cover Buf version pins, internal Taskfile calls, selected module syntax, GitHub Actions job dependencies, validation before publication, and Go archives on Linux ARM64. Unsupported configurations can return an inconclusive result.
+
+## Verify the BirdNET-Go graph in one command
+
+From this repository with Node.js 24, run:
+
+```sh
+npm run verify:birdnet-graph
+```
+
+Expect **7 paths across 5 workflows**. The command opens the included Relate database read-only and verifies every path against the expected source filenames and line numbers. It needs no upstream checkout, npm install, API key, or hosted CI. The first run downloads and checksum-verifies Relate 1.5.0. Set `RELATE_BIN` to use an existing executable offline. [Graph, query, and provenance](examples/birdnet/README.md)
 
 ## Run locally
 
@@ -23,13 +53,13 @@ Set `GRAPH_MERGE_PORT` if port 4173 is occupied. The server listens on the loopb
 
 ## Replay public CI failures
 
-The [default walkthrough](http://127.0.0.1:4173/) combines the Redpanda merge and upstream fix with BirdNET-Go’s grep and Relate comparison. Open the [Evidence Ledger](http://127.0.0.1:4173/cases) to choose from all eleven incidents. Redpanda, Sergeant, Oppia, and darwin-nix reproduce failures introduced by the combined code. The ledger shows the available CI evidence, inherited defects, and single-commit regressions. Each job-dependency replay checks the original revisions, the broken revision, and the upstream repair. The first run fetches pinned public Git revisions. The replay does not run the upstream workflow.
+The [Replay Library](http://127.0.0.1:4173/) opens with Redpanda and provides an index of all eleven incidents. [Test Results](http://127.0.0.1:4173/evidence) records the CI evidence, inherited defects, and single-commit regressions. [Repository Setup](http://127.0.0.1:4173/guide) explains how to review your own branches locally and add a check to GitHub Actions. Redpanda, Sergeant, Oppia, and darwin-nix reproduce failures introduced by the combined code. Each job-dependency replay checks the original revisions, the broken revision, and the upstream repair. The first run fetches pinned public Git revisions. The replay does not run the upstream workflow. The [earlier walkthrough](http://127.0.0.1:4173/studies) includes the narrated capture and the downloadable judge evidence.
 
 For an offline dependency replay, set `GRAPH_MERGE_DEPENDENCY_REPOS` to a JSON object mapping the case IDs in the library links to absolute paths of local Git repositories that already have the required revisions.
 
 ## Replay the Redpanda Console regression
 
-The [default demo](http://127.0.0.1:4173) opens the Redpanda replay. **Play walkthrough** brings the two passing CI records into focus, merges the original PRs, and applies PR #2529’s workflow patch to the replayed tree. You can pause the walkthrough or use **Merge original PRs** and **Apply upstream fix** to step through it. The demo links to recorded GitHub Actions runs and performs the two version checks locally.
+The [standalone Redpanda replay](http://127.0.0.1:4173/redpanda) provides **Play walkthrough** for automatically stepping through the two passing CI records, the merge, and PR #2529’s workflow patch. Use **Merge original PRs** and **Apply upstream fix** to step through manually on either the standalone page or the default demo. The demo links to recorded GitHub Actions runs and performs the two version checks locally.
 
 The first merge fetches the original revisions from GitHub into a temporary bare repository. To replay offline, set `GRAPH_MERGE_REDPANDA_REPO` to the absolute path of a local Git repository containing the original PR heads and fix commit.
 
@@ -55,6 +85,8 @@ Open [Report workflow](http://127.0.0.1:4173/report) for the walkthrough with sy
 4. **Download Relate store** gives you the graph behind the merged or repaired review. The interface also shows the Cypher query used to find the missing step.
 
 ## How Relate is used
+
+Graph Merge uses **single-file Relate databases** so reviewers and judges can inspect the same graph without starting a database server. The graph connects workflows and jobs to Actions, commands, and Taskfile declarations. Cypher traces callers through shared Actions, compares conflicting version pins, and follows declared dependencies to affected downstream jobs. The bundled stores live in [examples/birdnet](examples/birdnet/) and [examples/redpanda](examples/redpanda/).
 
 The Go Task runner executes manifests from a temporary Git repository. Graph Merge expands the fixture's ordered task calls into event nodes with source locations and branch provenance. It stores the events and their `NEXT` relationships in a persistent Relate file. A Cypher path query identifies executable publication traces in the modeled paths that contain no preceding validation event. Task's journal supplies the observed execution and publication results.
 

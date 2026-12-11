@@ -19,7 +19,7 @@ const sessions = new Map();
 const maxSessions = 12;
 const maxAge = 30 * 60 * 1000;
 const staticFiles = new Map([
-  ["/", ["studies.html", "text/html"]],
+  ["/", ["frontends.html", "text/html"]],
   ["/report", ["index.html", "text/html"]],
   ["/app.mjs", ["app.mjs", "text/javascript"]],
   ["/redpanda", ["redpanda.html", "text/html"]],
@@ -31,9 +31,18 @@ const staticFiles = new Map([
   ["/review.mjs", ["review.mjs", "text/javascript"]],
   ["/styles.css", ["styles.css", "text/css"]],
   ["/cases", ["cases.html", "text/html"]],
+  ["/guide", ["repository-guide.html", "text/html"]],
+  ["/evidence", ["evidence.html", "text/html"]],
+  ["/case-evidence.mjs", ["case-evidence.mjs", "text/javascript"]],
+  ["/frontends", ["frontends.html", "text/html"]],
+  ["/frontends.css", ["frontends.css", "text/css"]],
+  ["/frontends.mjs", ["frontends.mjs", "text/javascript"]],
+  ["/theme.js", ["theme.js", "text/javascript"]],
   ["/studies", ["studies.html", "text/html"]],
   ["/studies.css", ["studies.css", "text/css"]],
   ["/studies.mjs", ["studies.mjs", "text/javascript"]],
+  ["/media/walkthrough.mp4", ["media/walkthrough.mp4", "video/mp4"]],
+  ["/media/judge-evidence.zip", ["media/judge-evidence.zip", "application/zip"]],
   ["/dependencies", ["dependencies.html", "text/html"]],
   ["/dependencies.mjs", ["dependencies.mjs", "text/javascript"]],
 ]);
@@ -41,6 +50,25 @@ const staticFiles = new Map([
 function json(response, status, body) {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
   response.end(JSON.stringify(body));
+}
+
+function video(response, contents, range) {
+  const length = contents.length;
+  const headers = { "Content-Type": "video/mp4", "Accept-Ranges": "bytes" };
+  if (!range) {
+    response.writeHead(200, { ...headers, "Content-Length": length });
+    return response.end(contents);
+  }
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+  const [, first, last] = match ?? [];
+  const start = first ? Number(first) : Math.max(0, length - Number(last));
+  const end = first && last ? Math.min(Number(last), length - 1) : length - 1;
+  if (!match || !(first || last) || start >= length || end < start) {
+    response.writeHead(416, { ...headers, "Content-Range": `bytes */${length}` });
+    return response.end();
+  }
+  response.writeHead(206, { ...headers, "Content-Length": end - start + 1, "Content-Range": `bytes ${start}-${end}/${length}` });
+  return response.end(contents.subarray(start, end + 1));
 }
 
 async function requestData(request) {
@@ -68,14 +96,18 @@ const server = createServer(async (request, response) => {
   if (request.headers.origin && request.headers.origin !== `http://${request.headers.host}`) {
     return json(response, 403, { error: "The demo only accepts requests from this page." });
   }
-  const path = /^\/(dependencies|studies)\?/.test(request.url) ? request.url.split("?", 1)[0] : request.url;
+  const path = /^\/(dependencies|studies|frontends|redpanda|birdnet|oppia)?\?/.test(request.url)
+    ? request.url.split("?", 1)[0]
+    : request.url;
   const token = /(?:^|; )graph-merge=([a-f0-9-]{36})(?:$|;)/.exec(request.headers.cookie ?? "")?.[1];
   const session = sessions.get(token);
   try {
     if (request.method === "GET" && staticFiles.has(path)) {
       const [file, type] = staticFiles.get(path);
       const contents = await readFile(new URL(`../web/${file}`, import.meta.url));
-      response.writeHead(200, { "Content-Type": type.startsWith("image/") ? type : `${type}; charset=utf-8` });
+      if (type === "video/mp4") return video(response, contents, request.headers.range);
+      const contentType = /^(text\/)/.test(type) ? `${type}; charset=utf-8` : type;
+      response.writeHead(200, { "Content-Type": contentType, "Content-Length": contents.length });
       return response.end(contents);
     }
     if (request.method === "GET" && path === "/api/engine") {
