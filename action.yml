@@ -5,13 +5,13 @@ inputs:
     description: Taskfile installer or root task to check.
     required: false
   workflow:
-    description: Workflow to review. Omit with task-entry to scan all workflows or with source-syntax to skip queue analysis.
+    description: Workflow to review. Required for workflow-needs. Omit with task-entry to scan all workflows or with source-syntax to skip queue analysis.
     required: false
   source:
     description: Repository-relative .mjs, .ts or .mts module to check with source-syntax.
     required: false
   policy:
-    description: buf-version, task-entry or source-syntax.
+    description: buf-version, task-entry, source-syntax or workflow-needs.
     default: buf-version
   repository-path:
     description: Path to the checked-out candidate repository.
